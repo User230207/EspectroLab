@@ -110,6 +110,40 @@ def test_band_ratio_nan_on_empty_denominator():
     assert np.isnan(r)
 
 
+# ── Named band ratios (extensible library) ────────────────────────────────
+
+def test_load_band_ratios_returns_dict():
+    ratios = analysis.load_band_ratios()
+    assert isinstance(ratios, dict)
+    assert "A1720_A1530" in ratios
+    # each entry has the expected keys
+    for r in ratios.values():
+        assert {"num", "den", "metric"} <= set(r.keys())
+
+
+def test_compute_named_ratio_peak():
+    # Synthetic: strong band at 1725, weak at 1530 -> ratio > 1
+    wn = np.linspace(4000, 500, 400)
+    a = 0.5 * np.exp(-((wn - 1725) ** 2) / (2 * 8 ** 2))
+    a += 0.2 * np.exp(-((wn - 1530) ** 2) / (2 * 8 ** 2))
+    spec = Spectrum(wn, a, scale="absorbance")
+    rdef = {"id": "x", "num": [1700, 1750], "den": [1500, 1560], "metric": "peak"}
+    val = analysis.compute_named_ratio(spec, rdef, method="peak")
+    assert np.isfinite(val)
+    assert val > 1.0  # numerator band is stronger
+
+
+def test_compute_named_ratio_area():
+    wn = np.linspace(4000, 500, 400)
+    a = 0.5 * np.exp(-((wn - 1725) ** 2) / (2 * 8 ** 2))
+    a += 0.2 * np.exp(-((wn - 1530) ** 2) / (2 * 8 ** 2))
+    spec = Spectrum(wn, a, scale="absorbance")
+    rdef = {"id": "x", "num": [1700, 1750], "den": [1500, 1560], "metric": "area"}
+    val = analysis.compute_named_ratio(spec, rdef, method="area")
+    assert np.isfinite(val)
+    assert val > 1.0
+
+
 # ── Sample identification (heuristic) ────────────────────────────────────
 
 

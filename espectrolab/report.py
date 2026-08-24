@@ -87,7 +87,9 @@ def generate_pdf(
     logo_path : str | Path | None
         Optional logo image (PNG/JPG) placed at the top.
     fig : matplotlib Figure | None
-        Pre-built spectrum figure. If omitted, one is rendered from ``spec``.
+        Pre-built spectrum (or comparison) figure. If omitted, one is
+        rendered from ``spec``. When a figure is supplied, ``spec`` and
+        ``peaks`` may be None (e.g. a comparison-only report).
     dark : bool
         Use a dark background for the rendered spectrum image.
     """
@@ -96,6 +98,8 @@ def generate_pdf(
 
     path = Path(path)
     if fig is None:
+        if spec is None:
+            raise ValueError("Either `fig` or `spec` must be provided.")
         fig = spectrum_figure_mpl(spec, peaks=peaks, title=title, dark=dark)
     png_path = path.with_suffix(".png")
     figure_to_png(fig, png_path)

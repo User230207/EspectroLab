@@ -1,0 +1,46 @@
+{
+  "description": "Named FTIR band ratios. Each ratio compares the maximum absorbance (or band integral) in two wavenumber windows. Add your own entries freely — they are loaded at runtime and offered in the UI.",
+  "method": "ratio = metric(window_num) / metric(window_den). metric is 'peak' (max absorbance) or 'area' (trapezoidal integral).",
+  "ratios": [
+    {
+      "id": "A1720_A1530",
+      "name": "A1720 / A1530",
+      "description": "Relação C=O uretano (1720 cm⁻¹) / N-H ureia (1530 cm⁻¹) — grau de reticulação de poliuretana.",
+      "num": [1700, 1750],
+      "den": [1500, 1560],
+      "metric": "peak"
+    },
+    {
+      "id": "A1220_A1530",
+      "name": "A1220 / A1530 (éter/ureia)",
+      "description": "C-O-C (éter de poliol, ~1220 cm⁻¹) sobre N-H ureia — proporção poliol/cadeia ureia.",
+      "num": [1180, 1260],
+      "den": [1500, 1560],
+      "metric": "peak"
+    },
+    {
+      "id": "A2270_freeNCO",
+      "name": "A2270 (NCO livre)",
+      "description": "Absorbância do NCO livre (~2270 cm⁻¹) — grau de conversão do isocianato.",
+      "num": [2240, 2300],
+      "den": [1700, 1750],
+      "metric": "peak"
+    },
+    {
+      "id": "A1100_A_zeo",
+      "name": "A1100 / A1010 (Si-O)",
+      "description": "Si-O-Si (zeólita, ~1100 cm⁻¹) sobre Si-O (1010 cm⁻¹) — referência de carga inorgânica.",
+      "num": [1080, 1150],
+      "den": [980, 1040],
+      "metric": "peak"
+    },
+    {
+      "id": "area_1720_1530",
+      "name": "Área C=O / Área N-H (integral)",
+      "description": "Razão das integrais das bandas C=O (1700-1750) e N-H ureia (1500-1560) — alternativa por área à razão de pico.",
+      "num": [1700, 1750],
+      "den": [1500, 1560],
+      "metric": "area"
+    }
+  ]
+}

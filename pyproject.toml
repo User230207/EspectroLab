@@ -37,6 +37,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["espectrolab"]
+force-include = { "espectrolab/data" = "espectrolab/data" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

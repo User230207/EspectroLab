@@ -6,9 +6,11 @@ from . import analysis, constants, io, preprocessing, report, viz
 from .analysis import (
     band_integral,
     band_ratio,
+    compute_named_ratio,
     detect_peaks,
     get_assignment,
     identify_sample,
+    load_band_ratios,
 )
 from .io import Spectrum, parse_csv_xlsx, parse_text, read_spectrum
 from .preprocessing import (
@@ -47,4 +49,6 @@ __all__ = [
     "identify_sample",
     "figure_to_png",
     "generate_pdf",
+    "load_band_ratios",
+    "compute_named_ratio",
 ]

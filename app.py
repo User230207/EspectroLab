@@ -117,6 +117,11 @@ with aba1:
             s = el.smooth_spectrum(s, window=w_sg)
         peaks = el.detect_peaks(s, prominence_min=prom, distance_min=dist)
 
+        # Persist processed spectrum + peaks so other tabs (e.g. ratio
+        # calculator) can reuse them without re-uploading.
+        st.session_state["spec_proc"] = s
+        st.session_state["peaks"] = peaks
+
         fig = el.viz.spectrum_figure(s, peaks=peaks, title=nome, dark=tema_escuro)
         st.plotly_chart(fig, use_container_width=True)
         st.subheader("📋 Picos Detectados")
@@ -215,15 +220,93 @@ with aba2:
         specs = {k: (el.correct_baseline(v) if baseline else v) for k, v in comparar.items()}
         if modo == "Sobrepostos":
             fig = el.viz.overlay_figure(specs, show_absorbance=show_abs, dark=tema_escuro)
+            fig_mpl = el.viz.overlay_figure_mpl(specs, show_absorbance=show_abs, dark=False)
         else:
             fig = el.viz.comparison_figure(specs, show_absorbance=show_abs, dark=tema_escuro)
+            fig_mpl = el.viz.comparison_figure_mpl(specs, show_absorbance=show_abs, dark=False)
         st.plotly_chart(fig, use_container_width=True)
+
+        # Exports for the comparison view
+        st.subheader("💾 Exportações (Comparação)")
+        c_csv, c_png, c_pdf = st.columns(3)
+        with c_png:
+            try:
+                import io as _io
+                png_b = _io.BytesIO()
+                fig_mpl.savefig(png_b, format="png", dpi=150, bbox_inches="tight")
+                import matplotlib.pyplot as plt
+                plt.close(fig_mpl)
+                st.download_button(
+                    "⬇️ Figura (PNG)",
+                    data=png_b.getvalue(), file_name=f"{nome}_comparacao.png",
+                    mime="image/png",
+                )
+            except Exception as e:  # noqa: BLE001
+                st.warning(f"PNG indisponível: {e}")
+        with c_pdf:
+            logo_cmp = st.file_uploader(
+                "Logotipo (PDF comparação)", type=["png", "jpg", "jpeg"], key="logo_cmp")
+            desc_cmp = st.text_input(
+                "Descrição (PDF comparação)", value="Comparação de espectros FTIR.",
+                key="desc_cmp")
+            if st.button("📝 Relatório PDF", key="pdf_cmp"):
+                try:
+                    import tempfile
+                    from pathlib import Path as _Path
+                    tmp = tempfile.mkdtemp()
+                    logo_path = None
+                    if logo_cmp is not None:
+                        logo_path = _Path(tmp) / "logo.png"
+                        logo_path.write_bytes(logo_cmp.getbuffer())
+                    pdf_path = _Path(tmp) / f"{nome}_comparacao.pdf"
+                    el.generate_pdf(
+                        pdf_path, spec=None, peaks=None, fig=fig_mpl,
+                        title=f"{nome} — Comparação", description=desc_cmp,
+                        logo_path=logo_path, dark=False,
+                    )
+                    st.download_button(
+                        "⬇️ Baixar PDF", data=pdf_path.read_bytes(),
+                        file_name=f"{nome}_comparacao.pdf", mime="application/pdf")
+                    st.success("Relatório PDF gerado.")
+                except Exception as e:  # noqa: BLE001
+                    st.error(f"Falha ao gerar PDF: {e}")
     else:
         st.info("Carregue um ou mais espectros para comparar.")
 
 with aba4:
     st.subheader("📐 Razão entre Bandas Espectrais")
-    st.info(
-        "Use el.band_ratio(spec, (lo,hi), (lo,hi)) — ex.: "
-        "A1720/A1530 = el.band_ratio(s, (1700,1750), (1500,1560))."
-    )
+    s_cmp = st.session_state.get("spec_proc")
+    if s_cmp is None:
+        st.info("Carregue e processe um espectro na aba Análise Individual primeiro.")
+    else:
+        ratios = el.load_band_ratios()
+        opt = st.selectbox(
+            "Razão pré-definida",
+            options=list(ratios.keys()),
+            format_func=lambda k: ratios[k]["name"],
+            key="ratio_sel",
+        )
+        rdef = ratios[opt]
+        st.caption(rdef.get("description", ""))
+        col_n, col_d = st.columns(2)
+        with col_n:
+            nlo, nhi = st.slider(
+                "Janela numerador (cm⁻¹)", 400, 4000,
+                (int(rdef["num"][0]), int(rdef["num"][1])), 5, key="num_win")
+        with col_d:
+            dlo, dhi = st.slider(
+                "Janela denominador (cm⁻¹)", 400, 4000,
+                (int(rdef["den"][0]), int(rdef["den"][1])), 5, key="den_win")
+        metric = st.radio("Métrica", ["peak", "area"], index=0, horizontal=True, key="metric")
+        custom = {"id": opt, "num": [nlo, nhi], "den": [dlo, dhi], "metric": metric}
+        if st.button("▶️ Calcular Razão", key="calc_ratio"):
+            val = el.compute_named_ratio(s_cmp, custom, method=metric)
+            st.success(f"**{rdef['name']} = {val:.4f}**")
+        # Plot with shaded ratio windows
+        fig_r = el.viz.spectrum_figure(s_cmp, peaks=st.session_state.get("peaks"),
+                                       title=nome, dark=tema_escuro)
+        fig_r.add_vrect(x0=nlo, x1=nhi, fillcolor="rgba(31,119,195,0.15)",
+                        line_width=0, annotation_text="num", annotation_position="top left")
+        fig_r.add_vrect(x0=dlo, x1=dhi, fillcolor="rgba(255,127,14,0.15)",
+                        line_width=0, annotation_text="den", annotation_position="top right")
+        st.plotly_chart(fig_r, use_container_width=True)

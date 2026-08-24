@@ -185,6 +185,62 @@ def overlay_figure(spectra: dict[str, Spectrum],
     return fig
 
 
+def _comparison_figure_mpl(specs: dict[str, Spectrum], show_absorbance: bool,
+                           dark: bool, stacked: bool, figsize: tuple[float, float]):
+    """Matplotlib backend for comparison figures (PNG/PDF export)."""
+    try:
+        import matplotlib
+        import matplotlib.pyplot as plt
+    except ImportError as exc:  # pragma: no cover
+        raise ImportError(
+            "matplotlib is required for PNG/PDF export. Install with "
+            "`uv sync --extra viz` or `pip install matplotlib`."
+        ) from exc
+    if dark:
+        matplotlib.style.use("dark_background")
+    n = len(specs)
+    if stacked:
+        fig, axes = plt.subplots(n, 1, figsize=figsize, sharex=True)
+        if n == 1:
+            axes = [axes]
+        for ax, (name, spec) in zip(axes, specs.items(), strict=False):
+            order = np.argsort(spec.wavenumber)[::-1]
+            y = spec.absorbance[order] if show_absorbance else spec.transmittance[order]
+            ax.plot(spec.wavenumber[order], y, color="#1f77b4", linewidth=1.2)
+            ax.set_title(name, fontsize=10)
+            ax.set_xlim(WN_MAX, WN_MIN)
+            ax.grid(True, alpha=0.25)
+            ax.set_ylabel("A (u.a.)" if show_absorbance else "T", fontsize=8)
+        axes[-1].set_xlabel("Número de Onda (cm⁻¹)")
+    else:
+        fig, ax = plt.subplots(figsize=figsize)
+        for i, (name, spec) in enumerate(specs.items()):
+            color = SAMPLE_PALETTE[i % len(SAMPLE_PALETTE)]
+            order = np.argsort(spec.wavenumber)[::-1]
+            y = spec.absorbance[order] if show_absorbance else spec.transmittance[order]
+            ax.plot(spec.wavenumber[order], y, color=color, linewidth=1.2, label=name)
+        ax.set_xlim(WN_MAX, WN_MIN)
+        ax.set_xlabel("Número de Onda (cm⁻¹)")
+        ax.set_ylabel("Absorbância (u.a.)" if show_absorbance else "Transmitância")
+        ax.set_title("Comparação de Espectros FTIR")
+        ax.grid(True, alpha=0.25)
+        ax.legend(fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+def comparison_figure_mpl(specs: dict[str, Spectrum], show_absorbance: bool = False,
+                          dark: bool = False, figsize: tuple[float, float] = (10, 8)):
+    """Stacked matplotlib comparison (for export)."""
+    return _comparison_figure_mpl(specs, show_absorbance, dark, stacked=True, figsize=figsize)
+
+
+def overlay_figure_mpl(specs: dict[str, Spectrum], show_absorbance: bool = False,
+                       dark: bool = False, figsize: tuple[float, float] = (10, 5)):
+    """Overlaid matplotlib comparison (for export)."""
+    return _comparison_figure_mpl(specs, show_absorbance, dark, stacked=False, figsize=figsize)
+
+
 def spectrum_figure_mpl(spec: Spectrum, peaks: object | None = None,
                         title: str = "Espectro FTIR", show_absorbance: bool = True,
                         dark: bool = False, figsize: tuple[float, float] = (10, 5)):

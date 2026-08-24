@@ -8,6 +8,9 @@ same code serves the Streamlit app, notebooks, and the test suite.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from scipy.signal import find_peaks
@@ -131,7 +134,49 @@ def band_ratio(spec: Spectrum, num_window: tuple[float, float],
     return n / d
 
 
-# ── Qualitative sample identification ───────────────────────────────────
+# ── Named band ratios (extensible library) ───────────────────────────────
+
+_BAND_RATIOS_PATH = Path(__file__).parent / "data" / "band_ratios.json"
+
+
+def load_band_ratios(path: str | Path | None = None) -> dict:
+    """Load the named band-ratio library from JSON.
+
+    Returns a dict keyed by ``id`` with each entry's ``name``, ``description``,
+    ``num``/``den`` windows (cm⁻¹), and ``metric`` (``peak`` or ``area``).
+    Pass a custom ``path`` to use your own ratio library.
+    """
+    p = Path(path) if path else _BAND_RATIOS_PATH
+    with open(p, encoding="utf-8") as fh:
+        data = json.load(fh)
+    return {r["id"]: r for r in data["ratios"]}
+
+
+def compute_named_ratio(spec: Spectrum, ratio: dict,
+                        method: str | None = None) -> float:
+    """Compute a named ratio for ``spec``.
+
+    ``ratio`` is one entry from :func:`load_band_ratios` (a dict with ``num``,
+    ``den`` windows and a ``metric``). ``method`` overrides the entry's
+    ``metric`` (``peak`` = max absorbance, ``area`` = band integral).
+    """
+    metric = method or ratio.get("metric", "peak")
+    num = tuple(ratio["num"])
+    den = tuple(ratio["den"])
+    if metric == "area":
+        n = band_integral(spec, *num)
+        d = band_integral(spec, *den)
+    else:  # peak (max absorbance)
+        def _max_in(window):
+            lo, hi = min(window), max(window)
+            mask = (spec.wavenumber >= lo) & (spec.wavenumber <= hi)
+            sub = spec.absorbance[mask]
+            return float(np.nanmax(sub)) if sub.size else float("nan")
+        n = _max_in(num)
+        d = _max_in(den)
+    if np.isnan(n) or np.isnan(d) or d == 0:
+        return float("nan")
+    return n / d
 # HEURISTIC ONLY. Matches detected peak positions against reference band
 # lists within a tolerance. It does NOT use intensity, width, or
 # library searching, and therefore can misclassify. Treat its output as a
