@@ -22,7 +22,7 @@ logging.getLogger("espectrolab").setLevel(logging.INFO)
 # Read the persisted toggle BEFORE set_page_config (must be first Streamlit call).
 _tema = bool(st.session_state.get("tema_escuro", False))
 st.set_page_config(
-    page_title="EspectroLab — FTIR",
+    page_title="EspectroLab",
     page_icon="📊",
     layout="wide",
 )
@@ -195,7 +195,7 @@ with aba1:
         )
         descricao = st.text_area(
             "Descrição personalizada",
-            value="Análise FTIR gerada pelo EspectroLab.",
+            value=f"Análise {be.name} gerada pelo EspectroLab.",
             height=100, key="desc",
         )
         if st.button("📝 Gerar Relatório PDF"):
@@ -277,7 +277,7 @@ with aba2:
             logo_cmp = st.file_uploader(
                 "Logotipo (PDF comparação)", type=["png", "jpg", "jpeg"], key="logo_cmp")
             desc_cmp = st.text_input(
-                "Descrição (PDF comparação)", value="Comparação de espectros FTIR.",
+                "Descrição (PDF comparação)", value=f"Comparação de espectros {be.name}.",
                 key="desc_cmp")
             if st.button("📝 Relatório PDF", key="pdf_cmp"):
                 try:
@@ -304,34 +304,47 @@ with aba2:
         st.info("Carregue um ou mais espectros para comparar.")
 
 with aba4:
-    st.subheader("📐 Razão entre Bandas / Janelas")
+    st.subheader("📐 Razão entre Janelas Espectrais")
     s_cmp = st.session_state.get("spec_proc")
     if s_cmp is None:
         st.info("Carregue e processe um espectro na aba Análise Individual primeiro.")
-    elif technique == "ftir":
-        ratios = el.load_band_ratios()
-        opt = st.selectbox(
-            "Razão pré-definida",
-            options=list(ratios.keys()),
-            format_func=lambda k: ratios[k]["name"],
-            key="ratio_sel",
-        )
-        rdef = ratios[opt]
-        st.caption(rdef.get("description", ""))
+    else:
+        # Generic window-ratio calculator: works for ANY technique (measures
+        # peak/area in window A vs window B on the native signal).
+        st.caption(f"Técnica ativa: **{be.name}**. A razão é calculada sobre "
+                   f"\"{be.y_label}\" nas janelas escolhidas.")
         col_n, col_d = st.columns(2)
         with col_n:
             nlo, nhi = st.slider(
-                "Janela numerador (cm⁻¹)", 400, 4000,
-                (int(rdef["num"][0]), int(rdef["num"][1])), 5, key="num_win")
+                f"Janela numerador ({be.x_label})", float(be.x_min), float(be.x_max),
+                (float(be.x_min), float(be.x_max * 0.6)), 1.0, key="num_win")
         with col_d:
             dlo, dhi = st.slider(
-                "Janela denominador (cm⁻¹)", 400, 4000,
-                (int(rdef["den"][0]), int(rdef["den"][1])), 5, key="den_win")
+                f"Janela denominador ({be.x_label})", float(be.x_min), float(be.x_max),
+                (float(be.x_max * 0.6), float(be.x_max)), 1.0, key="den_win")
         metric = st.radio("Métrica", ["peak", "area"], index=0, horizontal=True, key="metric")
-        custom = {"id": opt, "num": [nlo, nhi], "den": [dlo, dhi], "metric": metric}
+        custom = {"id": "custom", "num": [nlo, nhi], "den": [dlo, dhi], "metric": metric}
         if st.button("▶️ Calcular Razão", key="calc_ratio"):
             val = el.compute_named_ratio(s_cmp, custom, method=metric)
-            st.success(f"**{rdef['name']} = {val:.4f}**")
+            st.success(f"**Razão (A/B) = {val:.4f}**")
+        # FTIR-only named shortcuts (chemically meaningful ratios)
+        if technique == "ftir":
+            st.divider()
+            ratios = el.load_band_ratios()
+            opt = st.selectbox(
+                "Razão pré-definida (FTIR)",
+                options=list(ratios.keys()),
+                format_func=lambda k: ratios[k]["name"],
+                key="ratio_sel",
+            )
+            rdef = ratios[opt]
+            st.caption(rdef.get("description", ""))
+            metric2 = st.radio("Métrica (predef.)", ["peak", "area"], index=0,
+                               horizontal=True, key="metric2")
+            if st.button("▶️ Calcular Razão Predefinida", key="calc_ratio2"):
+                val = el.compute_named_ratio(s_cmp, rdef, method=metric2)
+                st.success(f"**{rdef['name']} = {val:.4f}**")
+        # Plot with shaded windows
         fig_r = el.viz.signal_figure(s_cmp, peaks=st.session_state.get("peaks"),
                                      title=nome, dark=tema_escuro, backend=be)
         fig_r.add_vrect(x0=nlo, x1=nhi, fillcolor="rgba(31,119,195,0.15)",
@@ -339,9 +352,3 @@ with aba4:
         fig_r.add_vrect(x0=dlo, x1=dhi, fillcolor="rgba(255,127,14,0.15)",
                         line_width=0, annotation_text="den", annotation_position="top right")
         st.plotly_chart(fig_r, use_container_width=True, key="plot_aba4_ratio")
-    else:
-        st.info(f"Calculadora de razões químicas é específica de FTIR. "
-                f"Mostrando o gráfico de {be.name}.")
-        fig_r = el.viz.signal_figure(s_cmp, peaks=st.session_state.get("peaks"),
-                                     title=nome, dark=tema_escuro, backend=be)
-        st.plotly_chart(fig_r, use_container_width=True, key="plot_aba4_tech")
