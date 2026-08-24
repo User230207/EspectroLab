@@ -1,0 +1,37 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+      - name: Set up Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+      - name: Sync dev environment
+        run: uv sync --extra dev
+      - name: Ruff
+        run: uv run ruff check espectrolab tests app.py
+      - name: Pytest (core; viz tests skip without plotly)
+        run: uv run pytest
+
+  full:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+      - name: Sync app environment (includes plotly)
+        run: uv sync --extra app --extra dev
+      - name: Pytest (including viz)
+        run: uv run pytest
