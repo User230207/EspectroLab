@@ -91,6 +91,10 @@ def _register_builtins() -> None:
     def _txt(content: bytes, scale: str | None) -> Spectrum:
         return _io.parse_csv_xlsx(content, "txt", scale=scale, technique="ftir")
 
+    def _xy(content: bytes, scale: str | None) -> Spectrum:
+        return _io.parse_xy(content, source="xy", technique="drx")
+
+    register_reader("xy", _xy, extensions=["xy"], description="XRD two-column (2θ, intensity)")
     register_reader("csv", _csv, extensions=["csv"], description="CSV two-column table")
     register_reader("txt", _txt, extensions=["txt"], description="TXT two-column table")
     register_reader("xlsx", _xlsx, extensions=["xlsx"], description="Excel two-column sheet")

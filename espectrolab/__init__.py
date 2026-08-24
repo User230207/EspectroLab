@@ -11,6 +11,8 @@ from .analysis import (
     get_assignment,
     identify_sample,
     load_band_ratios,
+    load_drx_phases,
+    match_phases,
 )
 from .io import Spectrum, parse_csv_xlsx, parse_text, read_spectrum
 from .preprocessing import (
@@ -53,5 +55,7 @@ __all__ = [
     "generate_pdf",
     "AnalysisResult",
     "load_band_ratios",
+    "load_drx_phases",
+    "match_phases",
     "compute_named_ratio",
 ]

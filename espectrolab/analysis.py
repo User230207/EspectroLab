@@ -9,6 +9,7 @@ same code serves the Streamlit app, notebooks, and the test suite.
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +18,8 @@ from scipy.signal import find_peaks
 
 from .constants import BAND_ASSIGNMENTS, REFERENCE_SPECTRA
 from .io import Spectrum
+
+logger = logging.getLogger(__name__)
 
 # numpy 2.x renamed trapz -> trapezoid; support both.
 _trapz = getattr(np, "trapezoid", None) or np.trapz
@@ -208,3 +211,72 @@ def identify_sample(peaks: pd.DataFrame,
         "scores": scores,
         "description": REFERENCE_SPECTRA[best]["description"],
     }
+
+
+def match_phases(peaks: pd.DataFrame, references: dict | None = None,
+                 tolerance: float = 0.6) -> dict:
+    """Heuristic phase matching for XRD (or any peak-list technique).
+
+    Given detected peaks (column ``Wavenumber`` holds the diffraction angle,
+    e.g. 2θ in degrees), compare against a reference library of known phases
+    and return a ranked confidence score per phase.
+
+    Score for a phase = (#reference peaks matched by a detected peak) /
+    (#reference peaks). A reference peak is matched if any detected peak lies
+    within ``tolerance`` (degrees 2θ) of it.
+
+    IMPORTANT: this is an *inference* — peaks alone cannot prove a phase
+    (polymorphs, overlaps, and strain shift positions). Results must be
+    confirmed by a domain expert; they are never experimental truth.
+
+    Parameters
+    ----------
+    peaks : pd.DataFrame
+        Detected peaks with a ``Wavenumber`` column (2θ in degrees here).
+    references : dict | None
+        Library of phases; if None, loads ``data/drx_phases.json``.
+    tolerance : float
+        Matching window in degrees 2θ.
+    """
+    if references is None:
+        references = load_drx_phases()
+    if peaks is None or peaks.empty:
+        return {"matches": [], "warning": "No peaks detected."}
+    obs = set(float(v) for v in peaks["Wavenumber"].values)
+    results = []
+    for key, info in references.items():
+        ref_peaks = info.get("peaks_2theta", [])
+        if not ref_peaks:
+            continue
+        hits = sum(
+            1 for rp in ref_peaks
+            if any(abs(rp - op) <= tolerance for op in obs)
+        )
+        score = hits / max(len(ref_peaks), 1)
+        results.append({
+            "key": key,
+            "name": info.get("name", key),
+            "formula": info.get("formula", ""),
+            "matched": hits,
+            "total": len(ref_peaks),
+            "score": score,
+        })
+    results.sort(key=lambda r: r["score"], reverse=True)
+    return {
+        "matches": results,
+        "warning": ("Matching por posição de pico é inferência (não prova a "
+                    "fase). Confirmar com especialista / Rietveld."),
+    }
+
+
+def load_drx_phases() -> dict:
+    """Load the bundled DRX reference-phase library (approximate)."""
+    try:
+        import json
+        import pathlib
+
+        p = pathlib.Path(__file__).parent / "data" / "drx_phases.json"
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Could not load DRX phase library: %s", e)
+        return {}

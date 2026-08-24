@@ -1,0 +1,37 @@
+{
+  "_meta": {
+    "description": "Reference peak positions (2θ, deg) for common crystalline phases. APPROXIMATE / EDUCATIONAL — not a substitute for the COD/ICDD databases. Used only for heuristic phase-matching with a confidence score; results are inference, not experimental truth.",
+    "source": "Literature/ textbook values for Cu Kα radiation (λ≈1.5406 Å). Positions vary with radiation, strain, and instrumental calibration.",
+    "radiation": "Cu Kα (λ=1.5406 Å)"
+  },
+  "quartz": {
+    "name": "Quartzo (SiO2)",
+    "formula": "SiO2",
+    "peaks_2theta": [20.9, 26.6, 36.5, 39.5, 40.3, 42.5, 45.8, 50.1, 54.9, 55.3, 59.9, 68.1]
+  },
+  "graphite": {
+    "name": "Grafite (C)",
+    "formula": "C",
+    "peaks_2theta": [26.4, 42.4, 44.5, 54.7, 77.5]
+  },
+  "halite": {
+    "name": "Halita / Sal (NaCl)",
+    "formula": "NaCl",
+    "peaks_2theta": [27.4, 31.7, 45.5, 56.5, 66.3, 75.4]
+  },
+  "calcite": {
+    "name": "Calcita (CaCO3)",
+    "formula": "CaCO3",
+    "peaks_2theta": [23.1, 29.4, 36.0, 39.4, 43.2, 47.5, 48.5, 56.6, 57.4, 60.7, 64.6]
+  },
+  "corundum": {
+    "name": "Coríndon (Al2O3)",
+    "formula": "Al2O3",
+    "peaks_2theta": [25.6, 35.1, 37.8, 41.7, 43.4, 52.5, 57.5, 61.3, 66.5, 68.2]
+  },
+  "silicon": {
+    "name": "Silício (Si)",
+    "formula": "Si",
+    "peaks_2theta": [28.4, 47.3, 56.1, 69.1, 76.4]
+  }
+}

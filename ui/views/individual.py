@@ -21,7 +21,7 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
     spec: Spectrum | None = None
     with col_up:
         st.subheader("📂 Carregar Arquivo")
-        up = st.file_uploader("CSV, TXT ou XLSX", type=["csv", "txt", "xlsx"])
+        up = st.file_uploader("CSV, TXT, XLSX ou XY", type=["csv", "txt", "xlsx", "xy"])
         if up:
             spec = state.load_uploaded(up, be.key)
     with col_man:
@@ -50,6 +50,24 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
             st.info("Nenhum pico detectado. Reduza a Proeminência Mínima.")
         else:
             st.dataframe(peaks, use_container_width=True)
+
+        # DRX: heuristic phase matching (inference, not truth).
+        if be.key == "drx":
+            from espectrolab import analysis as _an
+
+            mres = _an.match_phases(peaks)
+            st.subheader("🔬 Matching de Fases (inferência)")
+            st.caption(mres["warning"])
+            rows = [
+                {"Fase": m["name"], "Fórmula": m["formula"],
+                 "Picos batidos": f'{m["matched"]}/{m["total"]}',
+                 "Score": f'{m["score"]:.2f}'}
+                for m in mres["matches"] if m["score"] > 0
+            ]
+            if rows:
+                st.dataframe(rows, use_container_width=True)
+            else:
+                st.info("Nenhuma fase de referência casou com os picos detectados.")
 
         st.subheader("💾 Exportações")
         col_csv, col_png = st.columns(2)

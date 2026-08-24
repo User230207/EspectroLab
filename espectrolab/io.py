@@ -351,6 +351,68 @@ def parse_csv_xlsx(file_content: bytes, file_type: str,
     raise ValueError(f"Unsupported file type: {file_type!r}")
 
 
+def parse_xy(file_content: bytes, source: str = "upload", scale: str | None = None,
+             technique: str = "drx") -> Spectrum:
+    """Parse an XRD ``.xy`` file into a Spectrum (technique-aware).
+
+    XRD ``.xy`` files are two numeric columns (2θ, intensity) optionally
+    preceded by comment lines (starting with ``#``, ``!`` or ``;``). They
+    may use any whitespace or comma separator and comma/mixed decimal
+    separators. The columns are labelled ``"2theta"`` / ``"Intensity"``.
+    """
+    raw_text = None
+    for enc in ("utf-8", "latin-1", "cp1252", "iso-8859-1"):
+        try:
+            raw_text = file_content.decode(enc)
+            break
+        except Exception:
+            continue
+    if raw_text is None:
+        raise ValueError("Could not decode .xy file as text.")
+
+    numeric_lines = [
+        ln.strip() for ln in raw_text.splitlines()
+        if ln.strip() and not ln.strip().startswith(("#", "!", ";"))
+        and re.match(r"^[-+]?\d", ln.strip())
+    ]
+    if not numeric_lines:
+        raise ValueError("No numeric data lines found in .xy file.")
+
+    sample = numeric_lines[:10]
+    commas = sum(line.count(",") for line in sample) / max(len(sample), 1)
+    if commas > 1.5:
+        numeric_lines = [re.sub(r"(\d),(\d)", r"\1.\2", line) for line in numeric_lines]
+
+    sep_priority = ";" if any(";" in line for line in sample) else (
+        "\t" if any("\t" in line for line in sample) else ("," if commas <= 1.5 else r"\s+")
+    )
+    separators = [sep_priority] + [s for s in [",", "\t", ";", r"\s+"] if s != sep_priority]
+
+    df = None
+    for sep in separators:
+        try:
+            tmp = pd.read_csv(
+                io.StringIO("\n".join(numeric_lines)),
+                sep=sep, header=None, on_bad_lines="skip",
+                engine="python", decimal=".",
+            )
+            tmp = tmp.apply(pd.to_numeric, errors="coerce")
+            tmp = tmp.dropna(axis=1, how="all").dropna(how="all")
+            if tmp.shape[1] >= 2 and len(tmp) >= 2:
+                df = tmp.iloc[:, :2].copy()
+                df.columns = ["2theta", "Intensity"]
+                break
+        except Exception as e:  # noqa: BLE001
+            logger.debug("Separator %r failed: %s", sep, e)
+            continue
+    if df is None or df.empty:
+        raise ValueError("Could not extract a valid 2-column table from .xy.")
+    return _build_spectrum(
+        df["2theta"].to_numpy(), df["Intensity"].to_numpy(), scale, source,
+        technique, raw_bytes=file_content,
+    )
+
+
 def read_spectrum(path: str | Path, scale: str | None = None,
                   file_type: str | None = None, technique: str = "ftir") -> Spectrum:
     """Read a spectrum from a file path (csv/txt/xlsx).
