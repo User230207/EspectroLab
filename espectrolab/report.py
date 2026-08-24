@@ -219,6 +219,14 @@ def generate_pdf(
     story.append(id_tbl)
     story.append(Spacer(1, 0.2 * cm))
 
+    # ── Amostras comparadas ─────────────────────────────────────────────
+    samples = md.get("samples")
+    if samples:
+        sample_lines = "<br/>".join(f"• {s}" for s in samples)
+        story.append(Paragraph("Amostras comparadas", styles["Heading3"]))
+        story.append(Paragraph(sample_lines, styles["Small"]))
+        story.append(Spacer(1, 0.2 * cm))
+
     # ── Condições do ensaio ──────────────────────────────────────────────
     tech = spec.technique if spec is not None else md.get("technique")
     if tech:
@@ -256,8 +264,9 @@ def generate_pdf(
         ir = ImageReader(str(png_path))
         iw, ih = ir.getSize()
         max_w = 17 * cm
-        scale = max_w / iw
-        img = Image(str(png_path), width=max_w, height=ih * scale)
+        max_h = 22 * cm
+        scale = min(max_w / iw, max_h / ih)
+        img = Image(str(png_path), width=iw * scale, height=ih * scale)
         img.hAlign = "CENTER"
         story.append(img)
         story.append(Spacer(1, 0.2 * cm))

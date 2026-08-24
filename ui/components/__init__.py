@@ -31,7 +31,8 @@ def export_png_button(fig_mpl, file_name: str) -> None:
 
 def export_pdf_button(*, spec, peaks, title: str, description: str,
                        fig=None, file_name: str, logo_file=None,
-                       metadata: dict | None = None) -> None:
+                       metadata: dict | None = None,
+                       dark: bool = False) -> None:
     """Render a 'generate + download PDF' button (laudo structure)."""
     if st.button("📝 Gerar Relatório (Laudo)", key=f"pdf_{file_name}"):
         try:
@@ -44,7 +45,7 @@ def export_pdf_button(*, spec, peaks, title: str, description: str,
             el.generate_pdf(
                 pdf_path, spec=spec, peaks=peaks, title=title,
                 description=description, logo_path=logo_path,
-                fig=fig, dark=False, metadata=metadata,
+                fig=fig, dark=dark, metadata=metadata,
             )
             st.download_button(
                 "⬇️ Baixar Relatório PDF",

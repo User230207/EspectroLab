@@ -124,10 +124,10 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
         with col_png:
             if be.key == "tga":
                 mpl_fig = el.viz.tga_figure_mpl(
-                    s, onsets=markers, title=nome, dark=False, backend=be)
+                    s, onsets=markers, title=nome, dark=tema_escuro, backend=be)
             else:
                 mpl_fig = el.viz.signal_figure_mpl(
-                    s, peaks=markers, title=nome, dark=False, backend=be)
+                    s, peaks=markers, title=nome, dark=tema_escuro, backend=be)
             export_png_button(mpl_fig, f"{nome}_espectro.png")
 
         st.subheader("📄 Relatório (Laudo)")
@@ -192,7 +192,7 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
         export_pdf_button(
             spec=s, peaks=markers, title=nome, description=descricao,
             file_name=f"{nome}_relatorio.pdf", logo_file=logo_file,
-            metadata=metadata)
+            metadata=metadata, dark=tema_escuro)
 
         try:
             import pathlib

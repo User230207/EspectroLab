@@ -102,6 +102,7 @@ def render(be, nome: str, tema_escuro: bool, baseline: bool) -> None:
                 "heating_rate": heating_rate,
                 "observations": observations,
                 "technique": be.key,
+                "samples": list(comparar.keys()),
             }
             export_pdf_button(
                 spec=None, peaks=None, fig=fig_mpl,
