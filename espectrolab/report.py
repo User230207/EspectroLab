@@ -120,9 +120,12 @@ def generate_pdf(
         story.append(Spacer(1, 0.3 * cm))
 
     if png_path.exists():
-        img = Image(str(png_path))
-        img.drawWidth = 16 * cm
-        img.drawHeight = 16 * cm * img.imageHeight / img.imageWidth
+        from reportlab.lib.utils import ImageReader
+        ir = ImageReader(str(png_path))
+        iw, ih = ir.getSize()  # pixels
+        max_w = 17 * cm  # leave a small margin inside the 2cm page margins
+        scale = max_w / iw
+        img = Image(str(png_path), width=max_w, height=ih * scale)
         img.hAlign = "CENTER"
         story.append(img)
         story.append(Spacer(1, 0.3 * cm))

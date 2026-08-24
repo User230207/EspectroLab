@@ -138,8 +138,9 @@ with aba1:
         with col_png:
             try:
                 import io as _io
+                # Figures always use a light background regardless of UI theme.
                 mpl_fig = el.viz.spectrum_figure_mpl(
-                    s, peaks=peaks, title=nome, dark=tema_escuro)
+                    s, peaks=peaks, title=nome, dark=False)
                 png_bytes = _io.BytesIO()
                 mpl_fig.savefig(png_bytes, format="png", dpi=150, bbox_inches="tight")
                 import matplotlib.pyplot as plt
@@ -175,7 +176,7 @@ with aba1:
                 pdf_path = _Path(tmp) / f"{nome}_relatorio.pdf"
                 el.generate_pdf(
                     pdf_path, spec=s, peaks=peaks, title=nome,
-                    description=descricao, logo_path=logo_path, dark=tema_escuro,
+                    description=descricao, logo_path=logo_path, dark=False,
                 )
                 st.download_button(
                     "⬇️ Baixar Relatório PDF",
