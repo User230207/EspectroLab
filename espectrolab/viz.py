@@ -152,6 +152,39 @@ def comparison_figure(spectra: dict[str, Spectrum],
     return fig
 
 
+def overlay_figure(spectra: dict[str, Spectrum],
+                   show_absorbance: bool = False,
+                   dark: bool = False):
+    """Overlaid comparison of several spectra on a single shared axis.
+
+    All spectra are plotted on the same axes (same wavenumber range as the
+    single-spectrum view), each in its own color, so band shifts between
+    samples are directly visible.
+    """
+    go, _ = _require_plotly()
+    fig = go.Figure()
+    for i, (name, spec) in enumerate(spectra.items()):
+        color = SAMPLE_PALETTE[i % len(SAMPLE_PALETTE)]
+        order = np.argsort(spec.wavenumber)[::-1]
+        y = spec.absorbance[order] if show_absorbance else spec.transmittance[order]
+        fig.add_trace(go.Scatter(
+            x=spec.wavenumber[order], y=y, mode="lines",
+            name=name, line=dict(color=color, width=1.5),
+        ))
+    fig.update_layout(
+        title=dict(text="Comparação de Espectros FTIR (sobrepostos)", font=dict(size=16)),
+        xaxis=dict(title="Número de Onda (cm⁻¹)", range=[WN_MAX, WN_MIN],
+                   tickmode="linear", dtick=500, showgrid=True,
+                   gridcolor="rgba(128,128,128,0.2)"),
+        yaxis=dict(title="Absorbância (u.a.)" if show_absorbance else "Transmitância",
+                   showgrid=True, gridcolor="rgba(128,128,128,0.2)"),
+        template="plotly_dark" if dark else "plotly_white",
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        height=520, margin=dict(l=60, r=30, t=80, b=60),
+    )
+    return fig
+
+
 def spectrum_figure_mpl(spec: Spectrum, peaks: object | None = None,
                         title: str = "Espectro FTIR", show_absorbance: bool = True,
                         dark: bool = False, figsize: tuple[float, float] = (10, 5)):

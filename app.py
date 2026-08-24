@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import logging
 
-import pandas as pd
 import streamlit as st
 
 import espectrolab as el
@@ -87,9 +86,9 @@ with st.sidebar:
         ang, n_s = 45.0, 1.5
 
 # ── Tabs ─────────────────────────────────────────────────────────────────
-aba1, aba2, aba3, aba4 = st.tabs([
+aba1, aba2, aba4 = st.tabs([
     "📊 Análise Individual", "🆚 Comparação",
-    "🔍 Identificação", "📐 Razão entre Bandas",
+    "📐 Razão entre Bandas",
 ])
 
 with aba1:
@@ -208,30 +207,19 @@ with aba2:
             if sp:
                 comparar[uf.name.rsplit(".", 1)[0]] = sp
     if comparar:
+        modo = st.radio(
+            "Layout", ["Sobrepostos", "Separados (empilhados)"],
+            horizontal=True, key="modo_cmp",
+        )
         show_abs = st.checkbox("Absorbância na comparação", value=False)
         specs = {k: (el.correct_baseline(v) if baseline else v) for k, v in comparar.items()}
-        st.plotly_chart(
-            el.viz.comparison_figure(specs, show_absorbance=show_abs, dark=tema_escuro),
-            use_container_width=True,
-        )
-
-with aba3:
-    st.subheader("🔍 Identificação Automática de Compostos")
-    if spec is not None:
-        pk = el.detect_peaks(spec, prominence_min=prom, distance_min=dist)
-        if pk.empty:
-            st.warning("Nenhum pico detectado.")
+        if modo == "Sobrepostos":
+            fig = el.viz.overlay_figure(specs, show_absorbance=show_abs, dark=tema_escuro)
         else:
-            res = el.identify_sample(pk)
-            st.markdown(f"### 🏆 {res['best']} ({res['score']*100:.0f}%)")
-            st.info(res["description"])
-            scores_df = pd.DataFrame([
-                {"Composto": k, "Similaridade (%)": round(v * 100, 1)}
-                for k, v in res["scores"].items()
-            ]).sort_values("Similaridade (%)", ascending=False)
-            st.dataframe(scores_df, use_container_width=True)
+            fig = el.viz.comparison_figure(specs, show_absorbance=show_abs, dark=tema_escuro)
+        st.plotly_chart(fig, use_container_width=True)
     else:
-        st.info("Carregue um espectro na aba Análise Individual primeiro.")
+        st.info("Carregue um ou mais espectros para comparar.")
 
 with aba4:
     st.subheader("📐 Razão entre Bandas Espectrais")
