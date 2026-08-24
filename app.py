@@ -19,6 +19,26 @@ from espectrolab.io import Spectrum
 
 logging.getLogger("espectrolab").setLevel(logging.INFO)
 
+# Streamlit page themes (applied to the whole UI, not just the plot).
+_THEME_LIGHT = st.themes.to_config("light")
+_THEME_DARK = {
+    "base": "dark",
+    "primaryColor": "#1f77b4",
+    "backgroundColor": "#0e1117",
+    "secondaryBackgroundColor": "#161b22",
+    "textColor": "#fafafa",
+    "font": "sans serif",
+}
+
+# Read the persisted toggle BEFORE set_page_config (must be first Streamlit call).
+_tema = bool(st.session_state.get("tema_escuro", False))
+st.set_page_config(
+    page_title="EspectroLab — FTIR",
+    page_icon="📊",
+    layout="wide",
+    theme=_THEME_DARK if _tema else _THEME_LIGHT,
+)
+
 
 def _load_uploaded(uploaded) -> Spectrum | None:
     """Parse an uploaded CSV/TXT/XLSX into a Spectrum."""
@@ -42,7 +62,9 @@ def _load_text(text: str) -> Spectrum | None:
 with st.sidebar:
     st.title("⚙️ Configurações")
     nome = st.text_input("Nome da Análise", value="Espectro")
-    tema_escuro = st.checkbox("🌙 Tema Escuro", value=False)
+    tema_escuro = st.checkbox(
+        "🌙 Tema Escuro", value=_tema, key="tema_escuro", on_change=st.rerun,
+    )
     st.subheader("🔎 Detecção de Picos")
     prom = st.slider("Proeminência Mínima", 0.001, 0.5, 0.02, 0.001)
     dist = st.slider("Distância Mínima (pontos)", 1, 50, 10, 1)
