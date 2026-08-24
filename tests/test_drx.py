@@ -44,4 +44,7 @@ def test_drx_phase_matching_identifies_quartz():
 def test_drx_backend_has_phase_matching_capability():
     be = get_backend("drx")
     assert "phase_matching" in be.analysis
-    assert be.default_prominence == 30.0
+    # DRX peaks are narrow/high-resolution: defaults must NOT smooth (it
+    # would erase real peaks) and must use a high prominence to reject noise.
+    assert be.default_smooth is False
+    assert be.default_prominence == 100.0
