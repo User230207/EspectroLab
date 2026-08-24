@@ -153,7 +153,7 @@ with aba1:
         st.session_state["peaks"] = peaks
 
         fig = el.viz.signal_figure(s, peaks=peaks, title=nome, dark=tema_escuro, backend=be)
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, use_container_width=True, key="plot_aba1")
         st.subheader("📋 Picos Detectados")
         if peaks.empty:
             st.info("Nenhum pico detectado. Reduza a Proeminência Mínima.")
@@ -254,7 +254,7 @@ with aba2:
         else:
             fig = el.viz.comparison_figure(specs, show_absorbance=show_abs, dark=tema_escuro)
             fig_mpl = el.viz.comparison_figure_mpl(specs, show_absorbance=show_abs, dark=False)
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, use_container_width=True, key="plot_aba2")
 
         # Exports for the comparison view
         st.subheader("💾 Exportações (Comparação)")
@@ -338,10 +338,10 @@ with aba4:
                         line_width=0, annotation_text="num", annotation_position="top left")
         fig_r.add_vrect(x0=dlo, x1=dhi, fillcolor="rgba(255,127,14,0.15)",
                         line_width=0, annotation_text="den", annotation_position="top right")
-        st.plotly_chart(fig_r, use_container_width=True)
+        st.plotly_chart(fig_r, use_container_width=True, key="plot_aba4_ratio")
     else:
         st.info(f"Calculadora de razões químicas é específica de FTIR. "
                 f"Mostrando o gráfico de {be.name}.")
         fig_r = el.viz.signal_figure(s_cmp, peaks=st.session_state.get("peaks"),
                                      title=nome, dark=tema_escuro, backend=be)
-        st.plotly_chart(fig_r, use_container_width=True)
+        st.plotly_chart(fig_r, use_container_width=True, key="plot_aba4_tech")
