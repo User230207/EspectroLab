@@ -38,6 +38,15 @@ class TechniqueBackend:
     # much larger absolute thresholds to avoid marking noise as peaks.
     default_prominence: float = 0.02
     prominence_range: tuple[float, float] = (0.001, 0.5)
+    # Default scale for the raw intensity column (see io.KNOWN_SCALES).
+    default_scale: str | None = None
+    # Reader formats this technique can ingest (registry keys).
+    importers: tuple[str, ...] = ("csv", "txt", "xlsx")
+    # Analysis capabilities advertised by the technique (for discovery/UI).
+    analysis: tuple[str, ...] = ("peak_detection",)
+    # Scientific caveat: the backend declares what an automated result
+    # means, so the UI can show it as an inference, not a truth.
+    validation_notes: str = ""
     note: str = ""
 
 
@@ -56,6 +65,10 @@ BACKENDS: dict[str, TechniqueBackend] = {
         x_max=4000.0,
         default_prominence=0.02,
         prominence_range=(0.001, 0.5),
+        default_scale="absorbance",
+        importers=("csv", "txt", "xlsx"),
+        analysis=("peak_detection", "band_ratios", "integration"),
+        validation_notes="Razões de banda FTIR são semi-quantitativas.",
         note="Absorbância derivada de transmitância; suporta correção ATR.",
     ),
     "raman": TechniqueBackend(
@@ -71,6 +84,10 @@ BACKENDS: dict[str, TechniqueBackend] = {
         x_max=4000.0,
         default_prominence=25.0,
         prominence_range=(1.0, 100.0),
+        default_scale="absorbance",
+        importers=("csv", "txt", "xlsx", "wdf"),
+        analysis=("peak_detection", "fluorescence_correction"),
+        validation_notes="Baseline de fluorescência não é aplicado por padrão.",
         note="Intensidade de espalhamento; ajuste a proeminência conforme o ruído.",
     ),
     "drx": TechniqueBackend(
@@ -86,6 +103,10 @@ BACKENDS: dict[str, TechniqueBackend] = {
         x_max=90.0,
         default_prominence=10.0,
         prominence_range=(0.5, 200.0),
+        default_scale=None,
+        importers=("csv", "txt", "xlsx", "xy", "xrdml", "cif"),
+        analysis=("peak_detection", "phase_matching"),
+        validation_notes="Matching de fases é inferência (score/confiança), não verdade experimental.",
         note="Eixo em 2θ; picos revelam fases cristalinas.",
     ),
     "tga": TechniqueBackend(
@@ -101,6 +122,10 @@ BACKENDS: dict[str, TechniqueBackend] = {
         x_max=1000.0,
         default_prominence=2.0,
         prominence_range=(0.1, 50.0),
+        default_scale=None,
+        importers=("csv", "txt", "xlsx"),
+        analysis=("onset_detection", "mass_loss"),
+        validation_notes="Eventos térmicos são detectados por algoritmo, sujeitos a critério de onset.",
         note="Perda de massa vs temperatura.",
     ),
 }
