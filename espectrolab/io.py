@@ -424,3 +424,72 @@ def read_spectrum(path: str | Path, scale: str | None = None,
     ft = file_type or p.suffix.lstrip(".").lower()
     data = p.read_bytes()
     return parse_csv_xlsx(data, ft, scale=scale, source=str(p), technique=technique)
+
+
+def parse_tga(file_content: bytes, source: str = "upload", scale: str | None = None,
+              technique: str = "tga") -> Spectrum:
+    """Parse a TGA CSV into a Spectrum (technique-aware).
+
+    TGA exports (e.g. the simulated ``analise_TGA_polimero_carga.csv``)
+    carry several columns: Time, Temperature, Mass (mg), Mass (%),
+    DTG, ... The *analysis* columns are Temperature (°C) and Mass (%),
+    which differ from the first two numeric columns. This reader selects
+    them by header name when available, falling back to the conventional
+    (temperature, mass%) layout, so the generic two-column parser is not
+    used for TGA.
+    """
+    raw_text = None
+    for enc in ("utf-8", "latin-1", "cp1252", "iso-8859-1"):
+        try:
+            raw_text = file_content.decode(enc)
+            break
+        except Exception:
+            continue
+    if raw_text is None:
+        raise ValueError("Could not decode TGA file as text.")
+
+    lines = raw_text.splitlines()
+    # Detect a header row (any non-numeric first cell).
+    header = None
+    data_start = 0
+    if lines and not re.match(r"^\s*[-+]?\d", lines[0].strip()):
+        header = [c.strip().lower() for c in re.split(r"[;,]+", lines[0])]
+        data_start = 1
+
+    if header is not None:
+        def _col(*names: str) -> int | None:
+            for nm in names:
+                for j, h in enumerate(header):
+                    if nm in h:
+                        return j
+            return None
+
+        # Prefer the mass-% column over raw mass (mg), which also contains
+        # the substring "mass", so search the percent form first.
+        ti = _col("temperatura", "temp", "temperature")
+        mi = _col("massa %", "mass %", "massa_%", "mass_%", "massa", "mass")
+        if ti is not None and mi is not None:
+            rows: list[list[float]] = []
+            for ln in lines[data_start:]:
+                if not ln.strip():
+                    continue
+                parts = re.split(r"[;,]+\s*|\s+", ln)
+                try:
+                    rows.append([float(parts[ti].replace(",", ".")),
+                                 float(parts[mi].replace(",", "."))])
+                except (ValueError, IndexError):
+                    continue
+            if rows:
+                wn, val = zip(*rows, strict=True)
+                # Mass % is NOT transmittance, so force scale="absorbance"
+                # (meaning "do not convert") to avoid _scale_from_data
+                # inferring "percent" from the 0..100 range and mangling
+                # the values through the 10**(-x) transform.
+                return _build_spectrum(
+                    np.array(wn), np.array(val), "absorbance", source,
+                    technique, raw_bytes=file_content,
+                )
+
+    # Fallback: two-column (temperature, mass%); same scale note applies.
+    return parse_csv_xlsx(file_content, "csv", scale="absorbance",
+                          source=source, technique=technique)

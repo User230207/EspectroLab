@@ -280,3 +280,86 @@ def load_drx_phases() -> dict:
     except Exception as e:  # noqa: BLE001
         logger.warning("Could not load DRX phase library: %s", e)
         return {}
+
+
+# ── TGA: mass-loss event (onset) detection ────────────────────────────────
+# TGA curves are *decreasing* in mass with temperature. A decomposition
+# event is a step down in mass; its rate peaks at the DTG maximum (-dm/dT).
+# We locate DTG maxima, then estimate the onset temperature by the
+# tangent-intersection method: the tangent at the DTG peak, extended back
+# to the pre-event mass baseline. This is the standard TGA convention
+# (onset, not peak, marks the start of degradation).
+
+
+def detect_onsets(spec: Spectrum, prominence_min: float = 2.0,
+                  distance_min: int = 10) -> pd.DataFrame:
+    """Detect TGA mass-loss events (onsets) from a temp/mass% Spectrum.
+
+    Parameters
+    ----------
+    spec : Spectrum
+        TGA spectrum (technique="tga"); ``wavenumber`` carries temperature
+        in °C and ``signal`` carries mass in %.
+    prominence_min : float
+        Minimum prominence of a DTG peak (%/°C). Filters noise.
+    distance_min : int
+        Minimum horizontal distance (points) between DTG peaks.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: Temperatura (°C, onset), Massa_Inicial (%),
+        Temperatura_Pico_DTG (°C), Perda_Massa (%), Prominence.
+        Empty (with those columns) when no events are found.
+
+    IMPORTANT: onsets are an *inference* from the curve shape and the
+    chosen prominence; they are not experimental truth. Confirm by a
+    domain expert.
+    """
+    T = np.asarray(spec.wavenumber, dtype=float)
+    m = np.asarray(spec.signal, dtype=float)
+    order = np.argsort(T)
+    T = T[order]
+    m = m[order]
+    # numeric derivative dm/dT (per °C); negative during decomposition
+    dmdt = np.gradient(m, T)
+    dtg = -dmdt  # positive peaks at mass-loss events
+    dtg_clean = np.where(np.isnan(dtg), -np.inf, dtg)
+    idx, props = find_peaks(dtg_clean, prominence=prominence_min,
+                            distance=distance_min)
+    if len(idx) == 0:
+        return pd.DataFrame(columns=[
+            "Temperatura", "Massa_Inicial", "Temperatura_Pico_DTG",
+            "Perda_Massa", "Prominence"])
+    n = len(T)
+    # Sort peaks ascending in temperature for sequential baseline tracking.
+    order_pk = np.argsort(idx)
+    idx_sorted = idx[order_pk]
+    prom_sorted = np.array(props["prominences"])[order_pk]
+    rows = []
+    for k, pk in enumerate(idx_sorted):
+        # Pre-event baseline: stable mass just before the DTG peak.
+        lo = max(0, pk - max(distance_min * 4, 30))
+        base_pre = float(np.mean(m[lo:pk]))
+        # Post-event baseline: mass at the start of the NEXT event (the
+        # plateau between two steps), or the final mass if this is the last.
+        if k + 1 < len(idx_sorted):
+            end = idx_sorted[k + 1]
+        else:
+            end = n - 1
+        base_pos = float(m[end])
+        slope = dmdt[pk]  # negative at a loss event
+        if slope >= 0:
+            T_onset = float(T[pk])
+        else:
+            # tangent at (T[pk], m[pk]) intersected with pre-event baseline
+            T_onset = float(T[pk] - (m[pk] - base_pre) / slope)
+            T_onset = min(max(T_onset, float(T[0])), float(T[pk]))
+        rows.append({
+            "Temperatura": T_onset,
+            "Massa_Inicial": base_pre,
+            "Temperatura_Pico_DTG": float(T[pk]),
+            "Perda_Massa": base_pre - base_pos,
+            "Prominence": float(prom_sorted[k]),
+        })
+    return pd.DataFrame(rows).sort_values("Temperatura").reset_index(drop=True)

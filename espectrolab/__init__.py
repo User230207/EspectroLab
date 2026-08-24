@@ -7,6 +7,7 @@ from .analysis import (
     band_integral,
     band_ratio,
     compute_named_ratio,
+    detect_onsets,
     detect_peaks,
     get_assignment,
     identify_sample,
@@ -58,4 +59,5 @@ __all__ = [
     "load_drx_phases",
     "match_phases",
     "compute_named_ratio",
+    "detect_onsets",
 ]

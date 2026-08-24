@@ -69,3 +69,73 @@ def test_signal_figure_mpl_raman():
     assert fig is not None
     import matplotlib.pyplot as plt
     plt.close(fig)
+
+
+def _tga_polymer():
+    # Load the simulated TGA CSV (Temperature_C, Massa_%) as a Spectrum.
+    import csv
+
+    from espectrolab.io import Spectrum
+
+    path = (
+        "/home/retr0/Documentos/laboratório/EspectroLab/"
+        "dados_ftir/falso TGA/analise_TGA_polimero_carga.csv"
+    )
+    rows = []
+    with open(path, encoding="utf-8") as fh:
+        rdr = csv.reader(fh)
+        next(rdr)
+        for line in rdr:
+            rows.append([float(x.replace(",", ".")) for x in line])
+    arr = np.array(rows)
+    return Spectrum(arr[:, 1].copy(), arr[:, 3].copy(),
+                    scale="absorbance", technique="tga")
+
+
+def test_tga_parse_reads_mass_percent():
+    from espectrolab import parsers
+
+    path = (
+        "/home/retr0/Documentos/laboratório/EspectroLab/"
+        "dados_ftir/falso TGA/analise_TGA_polimero_carga.csv"
+    )
+    spec = parsers.read_signals(open(path, "rb").read(), "tga", technique="tga")
+    assert spec.technique == "tga"
+    # Mass % column, not the raw mg column (~12) nor time.
+    assert abs(float(spec.signal[0]) - 100.0) < 1.0
+    assert float(spec.signal[-1]) < 30.0
+
+
+def test_tga_detect_onsets_smoothed():
+    from espectrolab.analysis import detect_onsets
+    from espectrolab.preprocessing import smooth_spectrum
+
+    spec = _tga_polymer()
+    sm = smooth_spectrum(spec, window=11)
+    assert sm.technique == "tga"  # preprocessing must preserve technique
+    onsets = detect_onsets(sm, prominence_min=0.08, distance_min=10)
+    assert not onsets.empty
+    # Main decomposition steps should be detected.
+    assert len(onsets) >= 1
+    # Perda de massa total deve ser coerente (>> 0, o degrau principal ~44%).
+    assert onsets["Perda_Massa"].max() > 30.0
+    # Onset temperatures ascending.
+    assert list(onsets["Temperatura"]) == sorted(onsets["Temperatura"])
+
+
+def test_tga_figures():
+    from espectrolab.analysis import detect_onsets
+    from espectrolab.preprocessing import smooth_spectrum
+    from espectrolab.viz import tga_figure, tga_figure_mpl
+
+    spec = _tga_polymer()
+    sm = smooth_spectrum(spec, window=11)
+    onsets = detect_onsets(sm, prominence_min=0.08, distance_min=10)
+    fig = tga_figure(sm, onsets=onsets, dark=False)
+    xaxis = fig.layout.xaxis
+    # TGA plots temperature ascending, not descending like FTIR.
+    assert float(xaxis.range[0]) < float(xaxis.range[1])
+    assert "Temperatura" in xaxis.title.text
+    fm = tga_figure_mpl(sm, onsets=onsets, dark=False)
+    import matplotlib.pyplot as plt
+    plt.close(fm)

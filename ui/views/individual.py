@@ -38,18 +38,37 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
             s = el.correct_baseline(s)
         if cfg["suavizar"]:
             s = el.smooth_spectrum(s, window=cfg["w_sg"])
-        peaks = el.detect_peaks(s, prominence_min=cfg["prom"], distance_min=cfg["dist"])
 
-        st.session_state["spec_proc"] = s
-        st.session_state["peaks"] = peaks
+        if be.key == "tga":
+            # TGA: detect mass-loss onset events (DTG), not absorbance peaks.
+            onsets = el.detect_onsets(s, prominence_min=cfg["prom"], distance_min=cfg["dist"])
+            st.session_state["spec_proc"] = s
+            st.session_state["peaks"] = onsets
 
-        fig = el.viz.signal_figure(s, peaks=peaks, title=nome, dark=tema_escuro, backend=be)
-        st.plotly_chart(fig, use_container_width=True, key="plot_aba1")
-        st.subheader("📋 Picos Detectados")
-        if peaks.empty:
-            st.info("Nenhum pico detectado. Reduza a Proeminência Mínima.")
+            fig = el.viz.tga_figure(s, onsets=onsets, title=nome, dark=tema_escuro, backend=be)
+            st.plotly_chart(fig, use_container_width=True, key="plot_aba1")
+            st.subheader("🔥 Eventos Térmicos (onsets)")
+            if onsets.empty:
+                st.info("Nenhum evento detectado. Reduza a Proeminência Mínima.")
+            else:
+                st.dataframe(onsets, use_container_width=True)
+                st.caption(
+                    "Onsets são inferência a partir da derivada (DTG) e do critério "
+                    "de proeminência; não são verdade experimental. Confirme com "
+                    "especialista."
+                )
         else:
-            st.dataframe(peaks, use_container_width=True)
+            peaks = el.detect_peaks(s, prominence_min=cfg["prom"], distance_min=cfg["dist"])
+            st.session_state["spec_proc"] = s
+            st.session_state["peaks"] = peaks
+
+            fig = el.viz.signal_figure(s, peaks=peaks, title=nome, dark=tema_escuro, backend=be)
+            st.plotly_chart(fig, use_container_width=True, key="plot_aba1")
+            st.subheader("📋 Picos Detectados")
+            if peaks.empty:
+                st.info("Nenhum pico detectado. Reduza a Proeminência Mínima.")
+            else:
+                st.dataframe(peaks, use_container_width=True)
 
         # DRX: heuristic phase matching (inference, not truth).
         if be.key == "drx":
@@ -69,6 +88,11 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
             else:
                 st.info("Nenhuma fase de referência casou com os picos detectados.")
 
+        # Unified marker variable for exports (peaks for spectral techniques,
+        # onsets for TGA). match_phases above only runs for DRX where `peaks`
+        # is guaranteed to exist.
+        markers = onsets if be.key == "tga" else peaks
+
         st.subheader("💾 Exportações")
         col_csv, col_png = st.columns(2)
         with col_csv:
@@ -78,8 +102,12 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
                 file_name=f"{nome}_dados.csv", mime="text/csv",
             )
         with col_png:
-            mpl_fig = el.viz.signal_figure_mpl(
-                s, peaks=peaks, title=nome, dark=False, backend=be)
+            if be.key == "tga":
+                mpl_fig = el.viz.tga_figure_mpl(
+                    s, onsets=markers, title=nome, dark=False, backend=be)
+            else:
+                mpl_fig = el.viz.signal_figure_mpl(
+                    s, peaks=markers, title=nome, dark=False, backend=be)
             export_png_button(mpl_fig, f"{nome}_espectro.png")
 
         st.subheader("📄 Relatório PDF")
@@ -90,7 +118,7 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
             value=f"Análise {be.name} gerada pelo EspectroLab.",
             height=100, key="desc")
         export_pdf_button(
-            spec=s, peaks=peaks, title=nome, description=descricao,
+            spec=s, peaks=markers, title=nome, description=descricao,
             file_name=f"{nome}_relatorio.pdf", logo_file=logo_file)
 
         try:

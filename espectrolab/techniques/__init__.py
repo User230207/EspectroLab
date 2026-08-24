@@ -120,13 +120,13 @@ BACKENDS: dict[str, TechniqueBackend] = {
         default_smooth=True,
         x_min=25.0,
         x_max=1000.0,
-        default_prominence=2.0,
-        prominence_range=(0.1, 50.0),
+        default_prominence=0.05,
+        prominence_range=(0.005, 0.5),
         default_scale=None,
         importers=("csv", "txt", "xlsx"),
         analysis=("onset_detection", "mass_loss"),
-        validation_notes="Eventos térmicos são detectados por algoritmo, sujeitos a critério de onset.",
-        note="Perda de massa vs temperatura.",
+        validation_notes="Eventos térmicos são detectados por algoritmo (DTG), sujeitos a critério de onset e suavização.",
+        note="Perda de massa vs temperatura; suavização recomendada antes da derivada.",
     ),
 }
 

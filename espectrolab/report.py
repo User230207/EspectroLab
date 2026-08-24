@@ -15,7 +15,7 @@ from pathlib import Path
 import pandas as pd
 
 from .io import Spectrum
-from .viz import signal_figure_mpl
+from .viz import signal_figure_mpl, tga_figure_mpl
 
 
 @dataclass
@@ -136,7 +136,10 @@ def generate_pdf(
         from .techniques import get_backend
 
         be = get_backend(spec.technique)
-        fig = signal_figure_mpl(spec, peaks=peaks, title=title, dark=dark, backend=be)
+        if spec.technique == "tga":
+            fig = tga_figure_mpl(spec, onsets=peaks, title=title, dark=dark, backend=be)
+        else:
+            fig = signal_figure_mpl(spec, peaks=peaks, title=title, dark=dark, backend=be)
     png_path = path.with_suffix(".png")
     figure_to_png(fig, png_path)
 
@@ -178,25 +181,46 @@ def generate_pdf(
         story.append(Spacer(1, 0.3 * cm))
 
     if peaks is not None and not getattr(peaks, "empty", True):
-        header = ["ν (cm⁻¹)", "Absorbância", "Atribuição provável"]
-        rows = [header]
-        for _, r in peaks.iterrows():
-            rows.append([
-                f"{r['Wavenumber']:.0f}",
-                f"{r['Absorbancia']:.4f}",
-                str(r.get("Ligacao", "")),
-            ])
-        tbl = Table(rows, colWidths=[3 * cm, 3 * cm, 9 * cm])
-        tbl.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f77b4")),
-            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("FONTSIZE", (0, 0), (-1, -1), 8),
-            ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f0f4f8")]),
-        ]))
-        story.append(Paragraph("Bandas prováveis", styles["Heading3"]))
-        story.append(tbl)
+        if spec is not None and spec.technique == "tga":
+            header = ["T (°C)", "Perda de Massa (%)", "Pico DTG (°C)"]
+            rows = [header]
+            for _, r in peaks.iterrows():
+                rows.append([
+                    f"{r['Temperatura']:.1f}",
+                    f"{r['Perda_Massa']:.2f}",
+                    f"{r['Temperatura_Pico_DTG']:.1f}",
+                ])
+            tbl = Table(rows, colWidths=[4 * cm, 4 * cm, 4 * cm])
+            tbl.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f77b4")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTSIZE", (0, 0), (-1, -1), 8),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f0f4f8")]),
+            ]))
+            story.append(Paragraph("Eventos térmicos (onsets)", styles["Heading3"]))
+            story.append(tbl)
+        else:
+            header = ["ν (cm⁻¹)", "Absorbância", "Atribuição provável"]
+            rows = [header]
+            for _, r in peaks.iterrows():
+                rows.append([
+                    f"{r['Wavenumber']:.0f}",
+                    f"{r['Absorbancia']:.4f}",
+                    str(r.get("Ligacao", "")),
+                ])
+            tbl = Table(rows, colWidths=[3 * cm, 3 * cm, 9 * cm])
+            tbl.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f77b4")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTSIZE", (0, 0), (-1, -1), 8),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f0f4f8")]),
+            ]))
+            story.append(Paragraph("Bandas prováveis", styles["Heading3"]))
+            story.append(tbl)
     else:
         story.append(Paragraph("Nenhuma banda detectada.", styles["Small"]))
 

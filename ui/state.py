@@ -18,6 +18,8 @@ def load_uploaded(uploaded, technique: str) -> Spectrum | None:
         ft = uploaded.name.rsplit(".", 1)[-1].lower()
         if ft == "xy":
             return el.io.parse_xy(uploaded.getvalue(), source=uploaded.name, technique=technique)
+        if ft == "tga" or technique == "tga":
+            return el.io.parse_tga(uploaded.getvalue(), source=uploaded.name, technique=technique)
         return el.io.parse_csv_xlsx(
             uploaded.getvalue(), ft, source=uploaded.name, technique=technique
         )

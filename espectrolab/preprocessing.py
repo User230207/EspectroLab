@@ -78,12 +78,13 @@ def baseline_als(y: np.ndarray, lam: float = 1e5, p: float = 0.01,
 
 def correct_baseline(spec: Spectrum, lam: float = 1e5, p: float = 0.01,
                      niter: int = 10) -> Spectrum:
-    """Return a baseline-corrected copy (absorbance - baseline).
+    """Return a baseline-corrected copy.
 
-    Points with invalid absorbance (NaN, from T<=0 in the raw data) are
-    left as NaN rather than corrupting the baseline fit.
+    Smoothing/baseline operate on the technique-agnostic ``spec.signal``
+    (absorbance for FTIR, raw intensity for other techniques), so the
+    transforms are correct for every backend, not only FTIR.
     """
-    y = spec.absorbance
+    y = spec.signal
     out = np.full_like(y, np.nan)
     valid = ~np.isnan(y)
     if valid.sum() >= 3:
@@ -94,6 +95,9 @@ def correct_baseline(spec: Spectrum, lam: float = 1e5, p: float = 0.01,
             wavenumber=spec.wavenumber,
             intensity=out,
             scale="absorbance",
+            technique=spec.technique,
+            axis=spec.axis,
+            signal_meta=spec.signal_meta,
             metadata={**spec.metadata, "baseline": {"lam": lam, "p": p, "niter": niter}},
         ),
         f"baseline_als(lam={lam},p={p},niter={niter})",
@@ -119,12 +123,14 @@ def smooth(y: np.ndarray, window: int = 11, polyorder: int = 3) -> np.ndarray:
 
 def smooth_spectrum(spec: Spectrum, window: int = 11,
                    polyorder: int = 3) -> Spectrum:
-    """Return a smoothed copy. Smoothing is applied to absorbance.
+    """Return a smoothed copy.
 
-    Invalid points (NaN) are left untouched so they are not smeared into
-    neighboring valid data.
+    Smoothing operates on the technique-agnostic ``spec.signal`` (absorbance
+    for FTIR, raw intensity for other techniques), so it is correct for
+    every backend. Invalid points (NaN) are left untouched so they are not
+    smeared into neighboring valid data.
     """
-    y = spec.absorbance
+    y = spec.signal
     out = y.copy()
     valid = ~np.isnan(y)
     if valid.sum() >= max(window, polyorder + 2):
@@ -134,6 +140,9 @@ def smooth_spectrum(spec: Spectrum, window: int = 11,
             wavenumber=spec.wavenumber,
             intensity=out,
             scale="absorbance",
+            technique=spec.technique,
+            axis=spec.axis,
+            signal_meta=spec.signal_meta,
             metadata={**spec.metadata, "smooth": {"window": window, "polyorder": polyorder}},
         ),
         f"smooth_sg(window={window},polyorder={polyorder})",
