@@ -23,6 +23,14 @@ def render(be, nome: str, tema_escuro: bool, baseline: bool) -> None:
         for uf in extras:
             sp = state.load_uploaded(uf, be.key)
             if sp:
+                if sp.technique != be.key:
+                    st.warning(
+                        f"{uf.name}: lido como '{sp.technique}', mas a aba é "
+                        f"'{be.key}'. Confira a técnica.")
+                elif sp.metadata.get("parser_fallback"):
+                    st.warning(
+                        f"{uf.name}: colunas específicas não encontradas; lido como "
+                        f"2 colunas genéricas. Confira o eixo X/Y.")
                 comparar[uf.name.rsplit(".", 1)[0]] = sp
     if comparar:
         modo = st.radio(

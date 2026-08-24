@@ -153,14 +153,31 @@ class Spectrum:
 
     @property
     def df(self) -> pd.DataFrame:
-        """Convenience DataFrame with raw + derived columns, sorted descending."""
+        """Convenience DataFrame with raw + derived columns.
+
+        FTIR keeps the historical column names (Wavenumber / Transmitancia
+        / Absorbancia). Other techniques get technique-appropriate labels
+        from ``axis`` / ``signal_meta`` so the exported CSV is meaningful
+        (e.g. Temperatura / Massa for TGA).
+        """
         order = np.argsort(self.wavenumber)[::-1]
+        if self.technique == "ftir":
+            return pd.DataFrame(
+                {
+                    "Wavenumber": self.wavenumber[order],
+                    "Trans_raw": self.intensity[order],
+                    "Transmitancia": self.transmittance[order],
+                    "Absorbancia": self.absorbance[order],
+                }
+            )
+        xq = self.axis.quantity or "x"
+        yq = self.signal_meta.quantity or "y"
+        xunit = f" ({self.axis.unit})" if self.axis.unit else ""
+        yunit = f" ({self.signal_meta.unit})" if self.signal_meta.unit else ""
         return pd.DataFrame(
             {
-                "Wavenumber": self.wavenumber[order],
-                "Trans_raw": self.intensity[order],
-                "Transmitancia": self.transmittance[order],
-                "Absorbancia": self.absorbance[order],
+                f"{xq.title()}{xunit}": self.wavenumber[order],
+                f"{yq.title()}{yunit}": self.signal[order],
             }
         )
 
@@ -506,5 +523,7 @@ def parse_tga(file_content: bytes, source: str = "upload", scale: str | None = N
                 )
 
     # Fallback: two-column (temperature, mass%); same scale note applies.
-    return parse_csv_xlsx(file_content, "csv", scale="absorbance",
+    spec = parse_csv_xlsx(file_content, "csv", scale="absorbance",
                           source=source, technique=technique)
+    spec.metadata["parser_fallback"] = True
+    return spec

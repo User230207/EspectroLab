@@ -21,9 +21,19 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
     spec: Spectrum | None = None
     with col_up:
         st.subheader("📂 Carregar Arquivo")
-        up = st.file_uploader("CSV, TXT, XLSX ou XY", type=["csv", "txt", "xlsx", "xy"])
+        up = st.file_uploader("CSV, TXT, XLSX ou XY", type=["csv", "txt", "xlsx", "xy"], key="main_up")
         if up:
             spec = state.load_uploaded(up, be.key)
+            if spec is not None:
+                if spec.technique != be.key:
+                    st.warning(
+                        f"Arquivo lido como técnica '{spec.technique}', mas a aba "
+                        f"é '{be.key}'. Verifique se o arquivo corresponde à técnica.")
+                elif spec.metadata.get("parser_fallback"):
+                    st.warning(
+                        "Não foram encontradas colunas específicas (ex.: Temperatura/"
+                        "Massa %). O arquivo foi lido como 2 colunas genéricas; "
+                        "confira se o eixo X/Y está correto.")
     with col_man:
         st.subheader("✏️ Entrada Manual")
         txt = st.text_area("Cole dados: numero_de_onda<sep>valor", height=160)
@@ -95,13 +105,22 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
         markers = onsets if be.key == "tga" else peaks
 
         st.subheader("💾 Exportações")
-        col_csv, col_png = st.columns(2)
+        col_csv, col_png, col_ev = st.columns(3)
         with col_csv:
             st.download_button(
                 "⬇️ Dados (CSV)",
                 data=s.df.to_csv(index=False).encode("utf-8"),
                 file_name=f"{nome}_dados.csv", mime="text/csv",
             )
+        with col_ev:
+            if markers is not None and not getattr(markers, "empty", True):
+                st.download_button(
+                    "⬇️ Eventos (CSV)",
+                    data=markers.to_csv(index=False).encode("utf-8"),
+                    file_name=f"{nome}_eventos.csv", mime="text/csv",
+                )
+            else:
+                st.caption("Sem eventos para exportar.")
         with col_png:
             if be.key == "tga":
                 mpl_fig = el.viz.tga_figure_mpl(
@@ -161,6 +180,14 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
             "atmosphere": atmosphere,
             "heating_rate": heating_rate,
             "observations": observations,
+            "processing": {
+                "Proeminência mín.": f"{cfg['prom']:g}",
+                "Distância mín. (pts)": f"{cfg['dist']:d}",
+                "Suavização SG": "sim" if cfg["suavizar"] else "não",
+                "Janela SG": f"{cfg['w_sg']:d}" if cfg["suavizar"] else "—",
+                "Baseline ALS": "sim" if cfg["baseline"] else "não",
+                **({"Perda mín. massa (%)": f"{cfg['min_loss']:g}"} if be.key == "tga" else {}),
+            },
         }
         export_pdf_button(
             spec=s, peaks=markers, title=nome, description=descricao,

@@ -266,6 +266,30 @@ def generate_pdf(
     story.append(_results_block(peaks, spec, styles, colors))
     story.append(Spacer(1, 0.2 * cm))
 
+    # ── Parâmetros de processamento (reprodutibilidade) ──────────────────
+    proc = md.get("processing") or {}
+    raw_hash = spec.metadata.get("raw_sha256") if spec is not None else None
+    if proc or raw_hash:
+        rows = []
+        if raw_hash:
+            rows.append(("Hash SHA-256 (original)", raw_hash[:16] + "…"))
+        for k, v in proc.items():
+            rows.append((k, str(v)))
+        if rows:
+            proc_rows = [[Paragraph(f"<b>{k}</b>", styles["Field"]),
+                          Paragraph(str(v), styles["Field"])] for k, v in rows]
+            proc_tbl = Table(proc_rows, colWidths=[5 * cm, 12 * cm])
+            proc_tbl.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f0f4f8")),
+                ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cccccc")),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 2),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+            ]))
+            story.append(Paragraph("Parâmetros de processamento", styles["Heading3"]))
+            story.append(proc_tbl)
+            story.append(Spacer(1, 0.2 * cm))
+
     # ── Observações e validação ──────────────────────────────────────────
     if md.get("observations"):
         story.append(Paragraph("Observações", styles["Heading3"]))
