@@ -50,8 +50,15 @@ def render(be, technique: str, nome: str, tema_escuro: bool) -> None:
             val = el.compute_named_ratio(s_cmp, rdef, method=metric2)
             st.success(f"**{rdef['name']} = {val:.4f}**")
 
-    fig_r = el.viz.signal_figure(s_cmp, peaks=st.session_state.get("peaks"),
-                                 title=nome, dark=tema_escuro, backend=be)
+    if be.key == "tga":
+        # TGA plots temperature ascending; onsets are reported in the table.
+        fig_r = el.viz.tga_figure(
+            s_cmp, onsets=st.session_state.get("peaks"),
+            title=nome, dark=tema_escuro, backend=be)
+    else:
+        fig_r = el.viz.signal_figure(
+            s_cmp, peaks=st.session_state.get("peaks"),
+            title=nome, dark=tema_escuro, backend=be)
     fig_r.add_vrect(x0=nlo, x1=nhi, fillcolor="rgba(31,119,195,0.15)",
                     line_width=0, annotation_text="num", annotation_position="top left")
     fig_r.add_vrect(x0=dlo, x1=dhi, fillcolor="rgba(255,127,14,0.15)",

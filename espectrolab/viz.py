@@ -104,6 +104,17 @@ def spectrum_figure(spec: Spectrum, peaks: object | None = None,
     return fig
 
 
+def _xaxis_range(be) -> list[float]:
+    """X-axis display range for a backend.
+
+    Spectral techniques plot descending wavenumber; TGA plots
+    temperature ascending. Returns [start, end] for plotly/matplotlib.
+    """
+    if getattr(be, "key", "") == "tga":
+        return [float(be.x_min), float(be.x_max)]
+    return [float(be.x_max), float(be.x_min)]
+
+
 def comparison_figure(spectra: dict[str, Spectrum],
                       show_absorbance: bool = False,
                       dark: bool = False):
@@ -139,8 +150,8 @@ def comparison_figure(spectra: dict[str, Spectrum],
             gridcolor="rgba(128,128,128,0.2)", row=i + 1, col=1,
         )
     fig.update_xaxes(
-        title_text=be0.x_label, range=[be0.x_max, be0.x_min],
-        tickmode="linear", dtick=500, showgrid=True,
+        title_text=be0.x_label, range=_xaxis_range(be0),
+        showgrid=True,
         gridcolor="rgba(128,128,128,0.2)", row=n, col=1,
     )
     fig.update_layout(
@@ -176,15 +187,10 @@ def overlay_figure(spectra: dict[str, Spectrum],
             x=spec.wavenumber[order], y=y, mode="lines",
             name=name, line=dict(color=color, width=1.5),
         ))
-    if spectra:
-        xmin_all = float(min(s.wavenumber.min() for s in spectra.values()))
-        xmax_all = float(max(s.wavenumber.max() for s in spectra.values()))
-    else:
-        xmin_all, xmax_all = be0.x_min, be0.x_max
     fig.update_layout(
         title=dict(text="Comparação de Espectros (sobrepostos)", font=dict(size=16)),
-        xaxis=dict(title=be0.x_label, range=[xmax_all, xmin_all],
-                   tickmode="linear", dtick=500, showgrid=True,
+        xaxis=dict(title=be0.x_label, range=_xaxis_range(be0),
+                   showgrid=True,
                    gridcolor="rgba(128,128,128,0.2)"),
         yaxis=dict(title=be0.y_label, showgrid=True, gridcolor="rgba(128,128,128,0.2)"),
         template="plotly_dark" if dark else "plotly_white",
@@ -210,11 +216,7 @@ def _comparison_figure_mpl(specs: dict[str, Spectrum], show_absorbance: bool,
         matplotlib.style.use("dark_background")
     n = len(specs)
     be0 = get_backend(next(iter(specs.values())).technique) if specs else get_backend("ftir")
-    if specs:
-        xmin_all = float(min(s.wavenumber.min() for s in specs.values()))
-        xmax_all = float(max(s.wavenumber.max() for s in specs.values()))
-    else:
-        xmin_all, xmax_all = be0.x_min, be0.x_max
+    xr = _xaxis_range(be0)
     if stacked:
         fig, axes = plt.subplots(n, 1, figsize=figsize, sharex=True)
         if n == 1:
@@ -225,7 +227,7 @@ def _comparison_figure_mpl(specs: dict[str, Spectrum], show_absorbance: bool,
             be = get_backend(spec.technique)
             ax.plot(spec.wavenumber[order], y, color="#1f77b4", linewidth=1.2)
             ax.set_title(name, fontsize=10)
-            ax.set_xlim(xmax_all, xmin_all)
+            ax.set_xlim(xr[0], xr[1])
             ax.grid(True, alpha=0.25)
             ax.set_ylabel(be.y_label, fontsize=8)
         axes[-1].set_xlabel(be0.x_label)
@@ -236,7 +238,7 @@ def _comparison_figure_mpl(specs: dict[str, Spectrum], show_absorbance: bool,
             order = np.argsort(spec.wavenumber)[::-1]
             y = spec.signal[order]
             ax.plot(spec.wavenumber[order], y, color=color, linewidth=1.2, label=name)
-        ax.set_xlim(xmax_all, xmin_all)
+        ax.set_xlim(xr[0], xr[1])
         ax.set_xlabel(be0.x_label)
         ax.set_ylabel(be0.y_label)
         ax.set_title("Comparação de Espectros")
@@ -321,15 +323,19 @@ def signal_figure(spec: Spectrum, peaks: object | None = None,
     fig.add_trace(go.Scatter(x=x, y=y, mode="lines", name=title,
                              line=dict(color="#1f77b4", width=1.5)))
     if peaks is not None and not getattr(peaks, "empty", True):
-        pk = peaks.sort_values("Wavenumber", ascending=False)
-        fig.add_trace(go.Scatter(
-            x=pk["Wavenumber"].values, y=pk["Absorbancia"].values,
-            mode="markers+text", name="Picos",
-            marker=dict(color="red", size=7),
-            text=pk["Wavenumber"].astype(int).astype(str),
-            textposition="top center", textfont=dict(color="red", size=9),
-            hovertemplate="ν=%{x} cm⁻¹<br>A=%{y}<extra></extra>",
-        ))
+        # Only mark peaks when the standard peak schema (Wavenumber /
+        # Absorbancia) is present; onsets/other markers are drawn by their
+        # own technique-specific figure (e.g. tga_figure).
+        if "Wavenumber" in getattr(peaks, "columns", []):
+            pk = peaks.sort_values("Wavenumber", ascending=False)
+            fig.add_trace(go.Scatter(
+                x=pk["Wavenumber"].values, y=pk["Absorbancia"].values,
+                mode="markers+text", name="Picos",
+                marker=dict(color="red", size=7),
+                text=pk["Wavenumber"].astype(int).astype(str),
+                textposition="top center", textfont=dict(color="red", size=9),
+                hovertemplate="ν=%{x} cm⁻¹<br>A=%{y}<extra></extra>",
+            ))
     fig.update_layout(
         title=dict(text=f"{be.name} — {title}", font=dict(size=16)),
         xaxis=dict(title=be.x_label,
@@ -375,14 +381,16 @@ def signal_figure_mpl(spec: Spectrum, peaks: object | None = None,
     ax.set_xlim(xmax, xmin)
     ax.grid(True, alpha=0.25)
     if peaks is not None and not getattr(peaks, "empty", True):
-        pk = peaks.sort_values("Wavenumber", ascending=False)
-        ax.scatter(pk["Wavenumber"].values, pk["Absorbancia"].values,
-                   color="red", s=20, zorder=5)
-        top = pk.nlargest(8, "Prominence") if "Prominence" in pk.columns else pk.head(8)
-        for _, r in top.iterrows():
-            ax.annotate(f"{r['Wavenumber']:.0f}", (r["Wavenumber"], r["Absorbancia"]),
-                        textcoords="offset points", xytext=(0, 4), fontsize=8,
-                        color="red", ha="center")
+        # Only mark peaks when the standard peak schema is present.
+        if "Wavenumber" in getattr(peaks, "columns", []):
+            pk = peaks.sort_values("Wavenumber", ascending=False)
+            ax.scatter(pk["Wavenumber"].values, pk["Absorbancia"].values,
+                       color="red", s=20, zorder=5)
+            top = pk.nlargest(8, "Prominence") if "Prominence" in pk.columns else pk.head(8)
+            for _, r in top.iterrows():
+                ax.annotate(f"{r['Wavenumber']:.0f}", (r["Wavenumber"], r["Absorbancia"]),
+                            textcoords="offset points", xytext=(0, 4), fontsize=8,
+                            color="red", ha="center")
     fig.tight_layout()
     return fig
 
