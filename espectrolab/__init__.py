@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from . import analysis, constants, io, preprocessing, report, viz
+from . import analysis, constants, io, parsers, preprocessing, report, viz
 from .analysis import (
     band_integral,
     band_ratio,
@@ -32,6 +32,7 @@ __all__ = [
     "io",
     "constants",
     "report",
+    "parsers",
     "Spectrum",
     "read_spectrum",
     "parse_text",
