@@ -33,6 +33,11 @@ class TechniqueBackend:
     # Spectral range used for trimming / axis limits (cm⁻¹ unless noted).
     x_min: float = 400.0
     x_max: float = 4000.0
+    # Peak-detection defaults. FTIR works in absorbance (~0..1) so a small
+    # absolute prominence is fine; intensity techniques (Raman/DRX/TGA) use
+    # much larger absolute thresholds to avoid marking noise as peaks.
+    default_prominence: float = 0.02
+    prominence_range: tuple[float, float] = (0.001, 0.5)
     note: str = ""
 
 
@@ -49,6 +54,8 @@ BACKENDS: dict[str, TechniqueBackend] = {
         default_smooth=False,
         x_min=500.0,
         x_max=4000.0,
+        default_prominence=0.02,
+        prominence_range=(0.001, 0.5),
         note="Absorbância derivada de transmitância; suporta correção ATR.",
     ),
     "raman": TechniqueBackend(
@@ -62,6 +69,8 @@ BACKENDS: dict[str, TechniqueBackend] = {
         default_smooth=True,
         x_min=100.0,
         x_max=4000.0,
+        default_prominence=5.0,
+        prominence_range=(0.1, 50.0),
         note="Intensidade de espalhamento; baseline de fluorescência comum.",
     ),
     "drx": TechniqueBackend(
@@ -75,6 +84,8 @@ BACKENDS: dict[str, TechniqueBackend] = {
         default_smooth=True,
         x_min=5.0,
         x_max=90.0,
+        default_prominence=10.0,
+        prominence_range=(0.5, 200.0),
         note="Eixo em 2θ; picos revelam fases cristalinas.",
     ),
     "tga": TechniqueBackend(
@@ -88,6 +99,8 @@ BACKENDS: dict[str, TechniqueBackend] = {
         default_smooth=True,
         x_min=25.0,
         x_max=1000.0,
+        default_prominence=2.0,
+        prominence_range=(0.1, 50.0),
         note="Perda de massa vs temperatura.",
     ),
 }

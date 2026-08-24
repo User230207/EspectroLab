@@ -94,7 +94,10 @@ with st.sidebar:
         "🌙 Tema Escuro", value=_tema, key="tema_escuro", on_change=st.rerun,
     )
     st.subheader("🔎 Detecção de Picos")
-    prom = st.slider("Proeminência Mínima", 0.001, 0.5, 0.02, 0.001)
+    pmin, pmax = be.prominence_range
+    prom = st.slider("Proeminência Mínima", float(pmin), float(pmax),
+                     float(be.default_prominence),
+                     float((pmax - pmin) / 100) or 0.001)
     dist = st.slider("Distância Mínima (pontos)", 1, 50, 10, 1)
     st.subheader("📈 Pré-processamento")
     suavizar = st.checkbox("Suavização (Savitzky-Golay)", value=False)
