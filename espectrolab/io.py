@@ -469,14 +469,29 @@ def parse_tga(file_content: bytes, source: str = "upload", scale: str | None = N
         ti = _col("temperatura", "temp", "temperature")
         mi = _col("massa %", "mass %", "massa_%", "mass_%", "massa", "mass")
         if ti is not None and mi is not None:
+            # Field separator: PT-BR exports use ';' (with ',' decimal),
+            # EN-US use ',' or whitespace (with '.' decimal). Decide from the
+            # first data line so numbers are not split on the decimal comma.
+            first_data = next((ln for ln in lines[data_start:] if ln.strip()), "")
+            sep = ";" if ";" in first_data else None
             rows: list[list[float]] = []
             for ln in lines[data_start:]:
                 if not ln.strip():
                     continue
-                parts = re.split(r"[;,]+\s*|\s+", ln)
+                if sep == ";":
+                    # PT-BR: ';' separates fields, ',' is the decimal mark.
+                    parts = ln.split(";")
+                    dec_replace = ","
+                else:
+                    parts = re.split(r"[,\s]+", ln.strip())
+                    dec_replace = ""  # '.' already decimal; nothing to replace
                 try:
-                    rows.append([float(parts[ti].replace(",", ".")),
-                                 float(parts[mi].replace(",", "."))])
+                    rows.append([
+                        float(parts[ti].replace(dec_replace, ".")) if dec_replace
+                        else float(parts[ti]),
+                        float(parts[mi].replace(dec_replace, ".")) if dec_replace
+                        else float(parts[mi]),
+                    ])
                 except (ValueError, IndexError):
                     continue
             if rows:

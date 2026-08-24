@@ -393,8 +393,8 @@ def tga_figure(spec: Spectrum, onsets: object | None = None,
     """TGA figure: mass % vs temperature (x ascending, standard convention).
 
     Unlike FTIR/Raman/DRX, TGA plots temperature *increasing* left→right.
-    Detected onset events (from :func:`espectrolab.detect_onsets`) are
-    marked at their onset temperature with the mass-loss annotated.
+    The curve alone carries the degradation steps; onset events are
+    reported in the data table / PDF rather than cluttering the plot.
     """
     from .techniques import get_backend
 
@@ -406,16 +406,6 @@ def tga_figure(spec: Spectrum, onsets: object | None = None,
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=x, y=y, mode="lines", name=title,
                              line=dict(color="#1f77b4", width=1.5)))
-    if onsets is not None and not getattr(onsets, "empty", True):
-        pk = onsets.sort_values("Temperatura")
-        fig.add_trace(go.Scatter(
-            x=pk["Temperatura"].values, y=pk["Massa_Inicial"].values,
-            mode="markers+text", name="Onsets",
-            marker=dict(color="red", size=9, symbol="triangle-down"),
-            text=[f"-{v:.1f}%" for v in pk["Perda_Massa"].values],
-            textposition="bottom center", textfont=dict(color="red", size=9),
-            hovertemplate="T=%{x} °C<br>início massa=%{y}%<extra></extra>",
-        ))
     fig.update_layout(
         title=dict(text=f"{be.name} — {title}", font=dict(size=16)),
         xaxis=dict(title=be.x_label, range=[float(x.min()), float(x.max())],
@@ -431,7 +421,11 @@ def tga_figure_mpl(spec: Spectrum, onsets: object | None = None,
                    title: str = "TGA", dark: bool = False,
                    figsize: tuple[float, float] = (10, 5),
                    backend: object | None = None):
-    """Matplotlib rendition of :func:`tga_figure` (PNG/PDF export)."""
+    """Matplotlib rendition of :func:`tga_figure` (PNG/PDF export).
+
+    The curve is plotted without onset markers; onset events are reported
+    in the accompanying data table / PDF.
+    """
     from .techniques import get_backend
 
     be = backend or get_backend(spec.technique)
@@ -455,14 +449,5 @@ def tga_figure_mpl(spec: Spectrum, onsets: object | None = None,
     ax.set_title(f"{be.name} — {title}")
     ax.set_xlim(float(x.min()), float(x.max()))
     ax.grid(True, alpha=0.25)
-    if onsets is not None and not getattr(onsets, "empty", True):
-        pk = onsets.sort_values("Temperatura")
-        ax.scatter(pk["Temperatura"].values, pk["Massa_Inicial"].values,
-                   color="red", s=30, zorder=5, marker="v")
-        for _, r in pk.iterrows():
-            ax.annotate(f"{r['Temperatura']:.0f}°C\n-{r['Perda_Massa']:.1f}%",
-                        (r["Temperatura"], r["Massa_Inicial"]),
-                        textcoords="offset points", xytext=(0, -14),
-                        fontsize=8, color="red", ha="center")
     fig.tight_layout()
     return fig
