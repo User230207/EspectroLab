@@ -220,8 +220,9 @@ def generate_pdf(
     story.append(Spacer(1, 0.2 * cm))
 
     # ── Condições do ensaio ──────────────────────────────────────────────
-    if spec is not None:
-        be = get_backend(spec.technique)
+    tech = spec.technique if spec is not None else md.get("technique")
+    if tech:
+        be = get_backend(tech)
         cond = [("Técnica", be.name)]
         if md.get("atmosphere"):
             cond.append(("Atmosfera", md["atmosphere"]))
@@ -296,8 +297,12 @@ def _results_block(peaks, spec, styles, colors):
     from reportlab.lib.units import cm
     from reportlab.platypus import KeepTogether, Paragraph, Table, TableStyle
 
+    # Comparison reports pass peaks=None: show a note instead of an empty
+    # "no bands" line, since the figure already carries the comparison.
     if peaks is None or getattr(peaks, "empty", True):
-        return Paragraph("Nenhuma banda/evento detectado.", styles["Small"])
+        return Paragraph(
+            "Comparação visual entre amostras — consulte o gráfico acima.",
+            styles["Small"])
     if spec is not None and spec.technique == "tga":
         header = ["T (°C)", "Perda de Massa (%)", "Pico DTG (°C)"]
         rows = [header]

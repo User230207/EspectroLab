@@ -39,18 +39,66 @@ def render(be, nome: str, tema_escuro: bool, baseline: bool) -> None:
         st.plotly_chart(fig, use_container_width=True, key="plot_aba2")
 
         st.subheader("💾 Exportações (Comparação)")
+        with st.expander("📋 Dados do laudo (metadados)", expanded=False):
+            cc1, cc2 = st.columns(2)
+            with cc1:
+                lab_name = st.text_input("Laboratório", value="EspectroLab",
+                                         key="cmp_lab_name")
+                lab_address = st.text_input("Endereço do lab", value="",
+                                            key="cmp_lab_address")
+                sample_id = st.text_input("Identificação", value=nome,
+                                          key="cmp_sample_id")
+                sample_origin = st.text_input("Origem", value="",
+                                              key="cmp_sample_origin")
+            with cc2:
+                equipment = st.text_input("Equipamento", value="",
+                                          key="cmp_equipment")
+                operator = st.text_input("Operador", value="", key="cmp_operator")
+                protocol = st.text_input("Protocolo", value="", key="cmp_protocol")
+                data_hoje = __import__("datetime").date.today().isoformat()
+                report_date = st.text_input("Data", value=data_hoje,
+                                            key="cmp_report_date")
+            if be.key == "tga":
+                ct3, ct4 = st.columns(2)
+                with ct3:
+                    atmosphere = st.text_input("Atmosfera (ex.: N₂, ar)",
+                                               value="", key="cmp_atmosphere")
+                with ct4:
+                    heating_rate = st.text_input("Aquecimento (ex.: 10 K/min)",
+                                                 value="", key="cmp_heating_rate")
+            else:
+                atmosphere, heating_rate = "", ""
+            observations = st.text_area("Observações", value="", height=80,
+                                        key="cmp_observations")
+
         c_csv, c_png, c_pdf = st.columns(3)
         with c_png:
             export_png_button(fig_mpl, f"{nome}_comparacao.png")
         with c_pdf:
             logo_cmp = st.file_uploader(
-                "Logotipo (PDF comparação)", type=["png", "jpg", "jpeg"], key="logo_cmp")
+                "Logotipo (PDF comparação)", type=["png", "jpg", "jpeg"],
+                key="logo_cmp")
             desc_cmp = st.text_input(
                 "Descrição (PDF comparação)", value=f"Comparação de espectros {be.name}.",
                 key="desc_cmp")
+            metadata = {
+                "lab_name": lab_name,
+                "lab_address": lab_address,
+                "sample_id": sample_id,
+                "sample_origin": sample_origin,
+                "equipment": equipment,
+                "operator": operator,
+                "protocol": protocol,
+                "date": report_date,
+                "atmosphere": atmosphere,
+                "heating_rate": heating_rate,
+                "observations": observations,
+                "technique": be.key,
+            }
             export_pdf_button(
                 spec=None, peaks=None, fig=fig_mpl,
                 title=f"{nome} — Comparação", description=desc_cmp,
-                file_name=f"{nome}_comparacao.pdf", logo_file=logo_cmp)
+                file_name=f"{nome}_comparacao.pdf", logo_file=logo_cmp,
+                metadata=metadata)
     else:
         st.info("Carregue um ou mais espectros para comparar.")
