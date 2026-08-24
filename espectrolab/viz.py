@@ -1,0 +1,129 @@
+"""Reproducible visualizations for FTIR spectra (Plotly backend).
+
+Visualization functions are decoupled from the Streamlit UI: they return
+``plotly.graph_objects.Figure`` objects so they can be embedded in an app,
+a notebook, or saved. Scientific transforms (baseline, smoothing, ATR)
+must be applied *before* calling these functions — viz never alters data.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .constants import SAMPLE_PALETTE, WN_MAX, WN_MIN
+from .io import Spectrum
+
+
+def _require_plotly():
+    """Import plotly lazily so the scientific core imports without it.
+
+    The ``viz`` module is the only plotly-dependent part of the package;
+    keeping its import lazy lets ``import espectrolab`` and the test suite
+    run in environments where plotly is not installed (e.g. CI with only
+    the core deps).
+    """
+    try:
+        import plotly.graph_objects as go
+        from plotly.subplots import make_subplots
+    except ImportError as exc:  # pragma: no cover
+        raise ImportError(
+            "Plotly is required for visualization. Install with "
+            "`uv sync --extra viz` or `pip install plotly`."
+        ) from exc
+    return go, make_subplots
+
+
+def spectrum_figure(spec: Spectrum, peaks: object | None = None,
+                    title: str = "Espectro FTIR", show_absorbance: bool = True,
+                    color: str = "#1f77b4", dark: bool = False):
+    """Single-spectrum absorbance/transmittance figure.
+
+    Parameters
+    ----------
+    spec : Spectrum
+        Already-preprocessed spectrum (baseline/ATR/smoothing applied by
+        the caller if desired).
+    peaks : pd.DataFrame | None
+        Detected peaks (from ``espectrolab.analysis.detect_peaks``) to mark.
+    show_absorbance : bool
+        Plot absorbance (default) or transmittance.
+    """
+    col = "Absorbancia" if show_absorbance else "Transmitancia"
+    df = spec.df.sort_values("Wavenumber", ascending=False).reset_index(drop=True)
+    y = df[col].values if hasattr(df, "columns") else spec.absorbance
+    if col == "Transmitancia":
+        y = spec.transmittance[np.argsort(spec.wavenumber)[::-1]]
+    else:
+        y = spec.absorbance[np.argsort(spec.wavenumber)[::-1]]
+
+    go, _ = _require_plotly()
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=df["Wavenumber"].values, y=y, mode="lines",
+        name=title, line=dict(color=color, width=1.5),
+    ))
+
+    if peaks is not None and not getattr(peaks, "empty", True):
+        pk = peaks.sort_values("Wavenumber", ascending=False).reset_index(drop=True)
+        fig.add_trace(go.Scatter(
+            x=pk["Wavenumber"].values,
+            y=pk[col].values if col in pk else pk["Absorbancia"].values,
+            mode="markers+text", name="Picos",
+            marker=dict(color="red", size=7, symbol="triangle-down"),
+            text=[f"{wn:.0f}" for wn in pk["Wavenumber"].values],
+            textposition="top center", textfont=dict(size=9),
+        ))
+
+    template = "plotly_dark" if dark else "plotly_white"
+    fig.update_layout(
+        title=dict(text=f"Espectro FTIR — {title}", font=dict(size=16)),
+        xaxis=dict(title="Número de Onda (cm⁻¹)", range=[WN_MAX, WN_MIN],
+                   tickmode="linear", dtick=500, showgrid=True,
+                   gridcolor="rgba(128,128,128,0.2)"),
+        yaxis=dict(title="Absorbância (u.a.)" if show_absorbance else "Transmitância",
+                   showgrid=True, gridcolor="rgba(128,128,128,0.2)"),
+        template=template, legend=dict(orientation="h", yanchor="bottom", y=1.02),
+        height=520, margin=dict(l=60, r=30, t=80, b=60),
+    )
+    return fig
+
+
+def comparison_figure(spectra: dict[str, Spectrum],
+                      show_absorbance: bool = False,
+                      dark: bool = False):
+    """Stacked, x-axis-shared comparison of several spectra."""
+    names = list(spectra.keys())
+    n = len(names)
+    altura = max(400, n * 200)
+    go, make_subplots = _require_plotly()
+    fig = make_subplots(
+        rows=n, cols=1, shared_xaxes=True, vertical_spacing=0.06,
+        subplot_titles=names,
+    )
+    for i, name in enumerate(names):
+        spec = spectra[name]
+        color = SAMPLE_PALETTE[i % len(SAMPLE_PALETTE)]
+        order = np.argsort(spec.wavenumber)[::-1]
+        y = spec.absorbance[order] if show_absorbance else spec.transmittance[order]
+        fig.add_trace(
+            go.Scatter(x=spec.wavenumber[order], y=y, mode="lines",
+                       name=name, line=dict(color=color, width=1.5)),
+            row=i + 1, col=1,
+        )
+        fig.update_yaxes(
+            title_text="Absorbância (u.a.)" if show_absorbance else "Transmitância",
+            title_font=dict(size=10), showgrid=True,
+            gridcolor="rgba(128,128,128,0.2)", row=i + 1, col=1,
+        )
+    fig.update_xaxes(
+        title_text="Número de Onda (cm⁻¹)", range=[WN_MAX, WN_MIN],
+        tickmode="linear", dtick=500, showgrid=True,
+        gridcolor="rgba(128,128,128,0.2)", row=n, col=1,
+    )
+    fig.update_layout(
+        title=dict(text="Comparação de Espectros FTIR", font=dict(size=16)),
+        height=altura, template="plotly_dark" if dark else "plotly_white",
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        margin=dict(l=70, r=30, t=80, b=60),
+    )
+    return fig

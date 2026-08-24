@@ -1,0 +1,265 @@
+"""Input/output for FTIR spectra.
+
+Reading, format detection, unit normalization, and validation are
+centralized here. The rest of the library never needs to know whether a
+file came from a CSV export, a pasted table, or a spreadsheet: every
+parser converges on a single internal representation:
+
+    Spectrum
+        .wavenumber : 1D np.ndarray of float, cm⁻¹, DESCENDING order
+        .intensity  : 1D np.ndarray of float, raw measured value
+        .scale      : one of {"percent","fraction","absorbance"}
+        .metadata   : dict with provenance + observed bounds
+
+Normalization (percent transmittance -> transmittance 0..1 -> absorbance)
+is applied here so that downstream code always works in physically
+meaningful units. The chosen scale is recorded so an analysis is
+reproducible from raw data + parameters.
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from .constants import WN_MAX, WN_MIN
+
+logger = logging.getLogger(__name__)
+
+# Acceptable scales for the raw intensity column.
+KNOWN_SCALES = ("percent", "fraction", "absorbance")
+
+
+@dataclass
+class Spectrum:
+    """Internal, analysis-ready representation of a single FTIR spectrum."""
+
+    wavenumber: np.ndarray
+    intensity: np.ndarray
+    scale: str = "absorbance"
+    metadata: dict = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.wavenumber = np.asarray(self.wavenumber, dtype=float)
+        self.intensity = np.asarray(self.intensity, dtype=float)
+        if self.wavenumber.shape != self.intensity.shape:
+            raise ValueError("wavenumber and intensity must have the same shape")
+        if self.wavenumber.size == 0:
+            raise ValueError("spectrum is empty")
+        if self.scale not in KNOWN_SCALES:
+            raise ValueError(
+                f"scale must be one of {KNOWN_SCALES}, got {self.scale!r}"
+            )
+
+    @property
+    def transmittance(self) -> np.ndarray:
+        """Transmittance in the 0..1 range."""
+        if self.scale == "percent":
+            return self.intensity / 100.0
+        if self.scale == "fraction":
+            return self.intensity
+        # absorbance -> transmittance
+        return 10.0 ** (-self.intensity)
+
+    @property
+    def absorbance(self) -> np.ndarray:
+        """Absorbance (A = -log10 T), with a numerical floor for log(0)."""
+        return -np.log10(self.transmittance.clip(min=1e-6))
+
+    @property
+    def df(self) -> pd.DataFrame:
+        """Convenience DataFrame with raw + derived columns, sorted descending."""
+        order = np.argsort(self.wavenumber)[::-1]
+        return pd.DataFrame(
+            {
+                "Wavenumber": self.wavenumber[order],
+                "Trans_raw": self.intensity[order],
+                "Transmitancia": self.transmittance[order],
+                "Absorbancia": self.absorbance[order],
+            }
+        )
+
+    def trim(self, wn_min: float = WN_MIN, wn_max: float = WN_MAX) -> Spectrum:
+        """Return a copy restricted to [wn_min, wn_max] cm⁻¹."""
+        mask = (self.wavenumber >= wn_min) & (self.wavenumber <= wn_max)
+        return Spectrum(
+            wavenumber=self.wavenumber[mask],
+            intensity=self.intensity[mask],
+            scale=self.scale,
+            metadata=dict(self.metadata),
+        )
+
+
+def _scale_from_data(values: np.ndarray) -> str:
+    """Safely infer the scale of raw intensity values.
+
+    Strategy (conservative, documented):
+      * max > 2.0            -> percent transmittance (e.g. 0..100)
+      * all within 0..1      -> fraction transmittance (0..1)
+      * otherwise            -> absorbance (may be negative for T>1)
+
+    A spectrum whose values sit in 0..0.5 could be *either* low
+    transmittance or high absorbance. We treat 0..1 as transmittance
+    fraction; this is the less destructive default (it never produces an
+    impossible transmittance > 1) and is logged for auditability. Explicit
+    ``scale=`` always overrides inference.
+    """
+    vmax = float(np.nanmax(values))
+    vmin = float(np.nanmin(values))
+    if vmax > 2.0:
+        return "percent"
+    if vmin >= 0.0 and vmax <= 1.0:
+        return "fraction"
+    return "absorbance"
+
+
+def _build_spectrum(wavenumber: np.ndarray, intensity: np.ndarray,
+                    scale: str | None, source: str) -> Spectrum:
+    intensity = np.asarray(intensity, dtype=float)
+    wavenumber = np.asarray(wavenumber, dtype=float)
+    if scale is None:
+        scale = _scale_from_data(intensity)
+        logger.info("Inferred scale=%s for %s", scale, source)
+    else:
+        if scale not in KNOWN_SCALES:
+            raise ValueError(f"scale must be one of {KNOWN_SCALES}, got {scale!r}")
+        logger.info("Using explicit scale=%s for %s", scale, source)
+    spec = Spectrum(
+        wavenumber=wavenumber,
+        intensity=intensity,
+        scale=scale,
+        metadata={
+            "source": source,
+            "scale": scale,
+            "n_points": int(wavenumber.size),
+            "wn_min": float(wavenumber.min()),
+            "wn_max": float(wavenumber.max()),
+        },
+    )
+    return spec.trim()
+
+
+def parse_text(text: str, scale: str | None = None,
+               source: str = "text") -> Spectrum:
+    """Parse whitespace/comma/semicolon separated ``wn<sep>value`` lines.
+
+    Comment lines (starting with ``#``) and blank lines are ignored.
+    """
+    rows: list[tuple[float, float]] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = re.split(r"[\s,;]+\s*", line)
+        if len(parts) < 2:
+            continue
+        try:
+            wn = float(parts[0].replace(",", "."))
+            val = float(parts[1].replace(",", "."))
+        except ValueError:
+            continue
+        rows.append((wn, val))
+    if not rows:
+        raise ValueError("No valid numeric wn/value pairs found in text.")
+    wn, val = zip(*rows, strict=True)
+    return _build_spectrum(np.array(wn), np.array(val), scale, source)
+
+
+def parse_csv_xlsx(file_content: bytes, file_type: str,
+                   scale: str | None = None, source: str = "file") -> Spectrum:
+    """Parse CSV/TXT/XLSX bytes into a Spectrum.
+
+    For CSV/TXT, encoding and delimiter are auto-detected. The first two
+    numeric columns are taken as (wavenumber, intensity).
+    """
+    file_type = file_type.lower()
+    if file_type in ("csv", "txt"):
+        raw_text = None
+        for enc in ("utf-8", "latin-1", "cp1252", "iso-8859-1"):
+            try:
+                raw_text = file_content.decode(enc)
+                logger.debug("Decoded %s as %s", source, enc)
+                break
+            except Exception:
+                continue
+        if raw_text is None:
+            raise ValueError("Could not decode file as text.")
+
+        numeric_lines = [
+            ln.strip() for ln in raw_text.splitlines()
+            if ln.strip() and re.match(r"^[-+]?\d", ln.strip())
+        ]
+        if not numeric_lines:
+            raise ValueError("No numeric lines found in file.")
+
+        sample = numeric_lines[:10]
+        commas = sum(line.count(",") for line in sample) / max(len(sample), 1)
+        # If values use comma as decimal separator, normalize to dot.
+        if commas > 1.5:
+            numeric_lines = [re.sub(r"(\d),(\d)", r"\1.\2", line) for line in numeric_lines]
+
+        sep_priority = ";" if any(";" in line for line in sample) else (
+            "\t" if any("\t" in line for line in sample) else ("," if commas <= 1.5 else r"\s+")
+        )
+        separators = [sep_priority] + [s for s in [",", "\t", ";", r"\s+"] if s != sep_priority]
+
+        df = None
+        for sep in separators:
+            try:
+                tmp = pd.read_csv(
+                    io.StringIO("\n".join(numeric_lines)),
+                    sep=sep, header=None, on_bad_lines="skip",
+                    engine="python", decimal=".",
+                )
+                tmp = tmp.apply(pd.to_numeric, errors="coerce")
+                tmp = tmp.dropna(axis=1, how="all").dropna(how="all")
+                if tmp.shape[1] >= 2 and len(tmp) >= 2:
+                    df = tmp.iloc[:, :2].copy()
+                    df.columns = ["Wavenumber", "Intensity"]
+                    break
+            except Exception as e:  # noqa: BLE001
+                logger.debug("Separator %r failed: %s", sep, e)
+                continue
+        if df is None or df.empty:
+            raise ValueError("Could not extract a valid 2-column table.") from None
+        return _build_spectrum(
+            df["Wavenumber"].to_numpy(), df["Intensity"].to_numpy(), scale, source
+        )
+
+    if file_type == "xlsx":
+        try:
+            from io import BytesIO
+            raw = pd.read_excel(BytesIO(file_content), header=None, engine="openpyxl")
+        except Exception as e:  # noqa: BLE001
+            raise ValueError(f"Failed to read XLSX: {e}") from e
+        numeric_cols = [
+            c for c in raw.columns
+            if pd.to_numeric(raw[c], errors="coerce").notna().sum() >= 5
+        ]
+        if len(numeric_cols) < 2:
+            raise ValueError("Fewer than 2 numeric columns in XLSX.")
+        df = raw[numeric_cols[:2]].apply(pd.to_numeric, errors="coerce").dropna()
+        return _build_spectrum(
+            df.iloc[:, 0].to_numpy(), df.iloc[:, 1].to_numpy(), scale, source
+        )
+
+    raise ValueError(f"Unsupported file type: {file_type!r}")
+
+
+def read_spectrum(path: str | Path, scale: str | None = None,
+                  file_type: str | None = None) -> Spectrum:
+    """Read a spectrum from a file path (csv/txt/xlsx).
+
+    Raw files are treated as immutable: this function only reads them and
+    never writes back. The original file is the source of truth.
+    """
+    p = Path(path)
+    ft = file_type or p.suffix.lstrip(".").lower()
+    data = p.read_bytes()
+    return parse_csv_xlsx(data, ft, scale=scale, source=str(p))
