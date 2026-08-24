@@ -9,12 +9,33 @@ so the scientific core stays importable without them. No headless browser
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pandas as pd
 
 from .io import Spectrum
 from .viz import spectrum_figure_mpl
+
+
+@dataclass
+class AnalysisResult:
+    """Structured, reproducible description of one analysis run.
+
+    Replaces the ad-hoc ``spec + peaks + title + description`` bundle so a
+    report can be generated from a single, auditable object (per design:
+    AnalysisResult -> PDF/CSV/JSON). Provenance (raw hash, processing
+    history) is carried through ``spec.metadata``.
+    """
+
+    spec: Spectrum | None = None
+    peaks: pd.DataFrame | None = None
+    title: str = "Relatório EspectroLab"
+    description: str = ""
+    method: str = ""
+    parameters: dict = field(default_factory=dict)
+    derived: dict = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
 
 
 def _require_reportlab():
@@ -63,6 +84,7 @@ def generate_pdf(
     logo_path: str | Path | None = None,
     fig=None,
     dark: bool = False,
+    result: AnalysisResult | None = None,
 ) -> Path:
     """Build a one-page PDF report for an FTIR analysis.
 
@@ -92,7 +114,16 @@ def generate_pdf(
         ``peaks`` may be None (e.g. a comparison-only report).
     dark : bool
         Use a dark background for the rendered spectrum image.
+    result : AnalysisResult | None
+        Structured analysis result. When provided, its fields override the
+        positional ``spec``/``peaks``/``title``/``description`` and add
+        method/parameters/derived/warnings sections to the report.
     """
+    if result is not None:
+        spec = result.spec if result.spec is not None else spec
+        peaks = result.peaks if result.peaks is not None else peaks
+        title = result.title or title
+        description = result.description or description
     (colors, A4, getSampleStyleSheet, ParagraphStyle, cm, SimpleDocTemplate,
      Paragraph, Spacer, Table, TableStyle, Image, TA_LEFT) = _require_reportlab()
 

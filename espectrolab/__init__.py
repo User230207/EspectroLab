@@ -21,7 +21,7 @@ from .preprocessing import (
     smooth,
     smooth_spectrum,
 )
-from .report import figure_to_png, generate_pdf
+from .report import AnalysisResult, figure_to_png, generate_pdf
 
 __version__ = "0.1.0"
 
@@ -51,6 +51,7 @@ __all__ = [
     "identify_sample",
     "figure_to_png",
     "generate_pdf",
+    "AnalysisResult",
     "load_band_ratios",
     "compute_named_ratio",
 ]
