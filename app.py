@@ -73,6 +73,13 @@ with st.sidebar:
                      float(be.default_prominence),
                      float((pmax - pmin) / 100) or 0.001)
     dist = st.slider("Distância Mínima (pontos)", 1, 50, 10, 1)
+    if technique == "tga":
+        min_loss = st.slider(
+            "Perda Mínima de Massa (%)", 0.0, 20.0, 3.0, 0.5,
+            help="Só eventos com queda de massa >= este valor são listados "
+                 "(elimina ruído/oscilações menores).")
+    else:
+        min_loss = 2.0
     st.subheader("📈 Pré-processamento")
     suavizar = st.checkbox("Suavização (Savitzky-Golay)", value=False)
     w_sg = st.slider("Janela SG", 5, 51, 11, 2) if suavizar else 11
@@ -87,7 +94,7 @@ with st.sidebar:
             n_s = c2.number_input("n amostra", 1.0, 3.0, 1.5)
 
 cfg = dict(aplicar_atr=aplicar_atr, ang=ang, n_s=n_s, baseline=baseline,
-           suavizar=suavizar, w_sg=w_sg, prom=prom, dist=dist)
+           suavizar=suavizar, w_sg=w_sg, prom=prom, dist=dist, min_loss=min_loss)
 
 # ── Tabs ─────────────────────────────────────────────────────────────────
 aba1, aba2, aba4 = st.tabs([

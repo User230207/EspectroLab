@@ -41,7 +41,8 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
 
         if be.key == "tga":
             # TGA: detect mass-loss onset events (DTG), not absorbance peaks.
-            onsets = el.detect_onsets(s, prominence_min=cfg["prom"], distance_min=cfg["dist"])
+            onsets = el.detect_onsets(s, prominence_min=cfg["prom"], distance_min=cfg["dist"],
+                                     min_mass_loss=cfg["min_loss"])
             st.session_state["spec_proc"] = s
             st.session_state["peaks"] = onsets
 

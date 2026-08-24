@@ -292,7 +292,8 @@ def load_drx_phases() -> dict:
 
 
 def detect_onsets(spec: Spectrum, prominence_min: float = 2.0,
-                  distance_min: int = 10) -> pd.DataFrame:
+                  distance_min: int = 10,
+                  min_mass_loss: float = 2.0) -> pd.DataFrame:
     """Detect TGA mass-loss events (onsets) from a temp/mass% Spectrum.
 
     Parameters
@@ -304,6 +305,11 @@ def detect_onsets(spec: Spectrum, prominence_min: float = 2.0,
         Minimum prominence of a DTG peak (%/°C). Filters noise.
     distance_min : int
         Minimum horizontal distance (points) between DTG peaks.
+    min_mass_loss : float
+        Minimum mass loss (percentage points) between the pre-event and
+        post-event plateaus for an event to be kept. Discards shallow
+        wiggles / noise so only the significant decomposition steps
+        (the "brusque" drops) remain in the table.
 
     Returns
     -------
@@ -349,6 +355,11 @@ def detect_onsets(spec: Spectrum, prominence_min: float = 2.0,
             end = n - 1
         base_pos = float(m[end])
         slope = dmdt[pk]  # negative at a loss event
+        loss = base_pre - base_pos
+        # Discard shallow events (noise / minor wiggles) so the table only
+        # reports the significant "brusque" decomposition steps.
+        if loss < min_mass_loss:
+            continue
         if slope >= 0:
             T_onset = float(T[pk])
         else:
@@ -359,7 +370,7 @@ def detect_onsets(spec: Spectrum, prominence_min: float = 2.0,
             "Temperatura": T_onset,
             "Massa_Inicial": base_pre,
             "Temperatura_Pico_DTG": float(T[pk]),
-            "Perda_Massa": base_pre - base_pos,
+            "Perda_Massa": loss,
             "Prominence": float(prom_sorted[k]),
         })
     return pd.DataFrame(rows).sort_values("Temperatura").reset_index(drop=True)

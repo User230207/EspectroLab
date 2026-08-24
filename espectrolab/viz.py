@@ -104,15 +104,23 @@ def spectrum_figure(spec: Spectrum, peaks: object | None = None,
     return fig
 
 
-def _xaxis_range(be) -> list[float]:
+def _xaxis_range(be, specs: dict[str, Spectrum] | None = None) -> list[float]:
     """X-axis display range for a backend.
 
     Spectral techniques plot descending wavenumber; TGA plots
     temperature ascending. Returns [start, end] for plotly/matplotlib.
+    When ``specs`` is given, the range is derived from the *data* extents
+    (not the technique's full theoretical window), so TGA comparisons that
+    only reach e.g. 800 C are not stretched to the 25-1000 C default.
     """
+    if specs:
+        lo = float(min(s.wavenumber.min() for s in specs.values()))
+        hi = float(max(s.wavenumber.max() for s in specs.values()))
+    else:
+        lo, hi = be.x_min, be.x_max
     if getattr(be, "key", "") == "tga":
-        return [float(be.x_min), float(be.x_max)]
-    return [float(be.x_max), float(be.x_min)]
+        return [lo, hi]
+    return [hi, lo]
 
 
 def comparison_figure(spectra: dict[str, Spectrum],
@@ -150,7 +158,7 @@ def comparison_figure(spectra: dict[str, Spectrum],
             gridcolor="rgba(128,128,128,0.2)", row=i + 1, col=1,
         )
     fig.update_xaxes(
-        title_text=be0.x_label, range=_xaxis_range(be0),
+        title_text=be0.x_label, range=_xaxis_range(be0, spectra),
         showgrid=True,
         gridcolor="rgba(128,128,128,0.2)", row=n, col=1,
     )
@@ -189,7 +197,7 @@ def overlay_figure(spectra: dict[str, Spectrum],
         ))
     fig.update_layout(
         title=dict(text="Comparação de Espectros (sobrepostos)", font=dict(size=16)),
-        xaxis=dict(title=be0.x_label, range=_xaxis_range(be0),
+        xaxis=dict(title=be0.x_label, range=_xaxis_range(be0, spectra),
                    showgrid=True,
                    gridcolor="rgba(128,128,128,0.2)"),
         yaxis=dict(title=be0.y_label, showgrid=True, gridcolor="rgba(128,128,128,0.2)"),
@@ -216,7 +224,7 @@ def _comparison_figure_mpl(specs: dict[str, Spectrum], show_absorbance: bool,
         matplotlib.style.use("dark_background")
     n = len(specs)
     be0 = get_backend(next(iter(specs.values())).technique) if specs else get_backend("ftir")
-    xr = _xaxis_range(be0)
+    xr = _xaxis_range(be0, specs)
     if stacked:
         fig, axes = plt.subplots(n, 1, figsize=figsize, sharex=True)
         if n == 1:
