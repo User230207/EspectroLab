@@ -20,6 +20,18 @@ from scipy.sparse.linalg import spsolve
 
 from .io import Spectrum
 
+
+def _record_step(spec: Spectrum, step: str) -> Spectrum:
+    """Append a processing step to a Spectrum's provenance (immutable raw).
+
+    Returns ``spec`` unchanged except for ``metadata['processing_history']``.
+    The raw signal is never modified in place.
+    """
+    hist = list(spec.metadata.get("processing_history", []))
+    hist.append(step)
+    spec.metadata["processing_history"] = hist
+    return spec
+
 # ── Baseline correction (Asymmetric Least Squares) ───────────────────────
 # Eilers & Boelens, "Baseline Correction with Asymmetric Least Squares
 # Smoothing" (2003). Fits a smooth, non-negative baseline under the
@@ -77,11 +89,14 @@ def correct_baseline(spec: Spectrum, lam: float = 1e5, p: float = 0.01,
     if valid.sum() >= 3:
         bl = baseline_als(y[valid], lam=lam, p=p, niter=niter)
         out[valid] = y[valid] - bl
-    return Spectrum(
-        wavenumber=spec.wavenumber,
-        intensity=out,
-        scale="absorbance",
-        metadata={**spec.metadata, "baseline": {"lam": lam, "p": p, "niter": niter}},
+    return _record_step(
+        Spectrum(
+            wavenumber=spec.wavenumber,
+            intensity=out,
+            scale="absorbance",
+            metadata={**spec.metadata, "baseline": {"lam": lam, "p": p, "niter": niter}},
+        ),
+        f"baseline_als(lam={lam},p={p},niter={niter})",
     )
 
 
@@ -114,11 +129,14 @@ def smooth_spectrum(spec: Spectrum, window: int = 11,
     valid = ~np.isnan(y)
     if valid.sum() >= max(window, polyorder + 2):
         out[valid] = smooth(y[valid], window=window, polyorder=polyorder)
-    return Spectrum(
-        wavenumber=spec.wavenumber,
-        intensity=out,
-        scale="absorbance",
-        metadata={**spec.metadata, "smooth": {"window": window, "polyorder": polyorder}},
+    return _record_step(
+        Spectrum(
+            wavenumber=spec.wavenumber,
+            intensity=out,
+            scale="absorbance",
+            metadata={**spec.metadata, "smooth": {"window": window, "polyorder": polyorder}},
+        ),
+        f"smooth_sg(window={window},polyorder={polyorder})",
     )
 
 
@@ -189,18 +207,21 @@ def atr_correct(spec: Spectrum, angle_deg: float = 45.0,
     factor = dp / dp_ref  # ~1 at wn_ref, >1 at lower wn
     a_atr = spec.absorbance
     a_corrected = a_atr * factor
-    return Spectrum(
-        wavenumber=wn,
-        intensity=a_corrected,
-        scale="absorbance",
-        metadata={
-            **spec.metadata,
-            "atr": {
-                "angle_deg": angle_deg,
-                "n_sample": n_sample,
-                "n_crystal": n_crystal,
-                "n_reflections": int(n_reflections),
-                "wn_ref": wn_ref,
+    return _record_step(
+        Spectrum(
+            wavenumber=wn,
+            intensity=a_corrected,
+            scale="absorbance",
+            metadata={
+                **spec.metadata,
+                "atr": {
+                    "angle_deg": angle_deg,
+                    "n_sample": n_sample,
+                    "n_crystal": n_crystal,
+                    "n_reflections": int(n_reflections),
+                    "wn_ref": wn_ref,
+                },
             },
-        },
+        ),
+        f"atr_correct(angle={angle_deg},n_sample={n_sample},wn_ref={wn_ref})",
     )

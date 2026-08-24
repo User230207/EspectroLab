@@ -203,7 +203,8 @@ def _scale_from_data(values: np.ndarray) -> str:
 
 def _build_spectrum(wavenumber: np.ndarray, intensity: np.ndarray,
                     scale: str | None, source: str,
-                    technique: str = "ftir") -> Spectrum:
+                    technique: str = "ftir",
+                    raw_bytes: bytes | None = None) -> Spectrum:
     intensity = np.asarray(intensity, dtype=float)
     wavenumber = np.asarray(wavenumber, dtype=float)
     if scale is None:
@@ -217,19 +218,24 @@ def _build_spectrum(wavenumber: np.ndarray, intensity: np.ndarray,
     # FTIR range), so e.g. Raman/DRX data are not clipped to 500-4000.
     from .techniques import get_backend
     be = get_backend(technique)
+    metadata = {
+        "source": source,
+        "scale": scale,
+        "technique": technique,
+        "n_points": int(wavenumber.size),
+        "wn_min": float(wavenumber.min()),
+        "wn_max": float(wavenumber.max()),
+    }
+    if raw_bytes is not None:
+        import hashlib
+
+        metadata["raw_sha256"] = hashlib.sha256(raw_bytes).hexdigest()
     spec = Spectrum(
         wavenumber=wavenumber,
         intensity=intensity,
         scale=scale,
         technique=technique,
-        metadata={
-            "source": source,
-            "scale": scale,
-            "technique": technique,
-            "n_points": int(wavenumber.size),
-            "wn_min": float(wavenumber.min()),
-            "wn_max": float(wavenumber.max()),
-        },
+        metadata=metadata,
     )
     return spec.trim(wn_min=be.x_min, wn_max=be.x_max)
 
@@ -257,7 +263,8 @@ def parse_text(text: str, scale: str | None = None,
     if not rows:
         raise ValueError("No valid numeric wn/value pairs found in text.")
     wn, val = zip(*rows, strict=True)
-    return _build_spectrum(np.array(wn), np.array(val), scale, source, technique)
+    return _build_spectrum(np.array(wn), np.array(val), scale, source,
+                           technique, raw_bytes=text.encode("utf-8"))
 
 
 def parse_csv_xlsx(file_content: bytes, file_type: str,
@@ -319,7 +326,8 @@ def parse_csv_xlsx(file_content: bytes, file_type: str,
         if df is None or df.empty:
             raise ValueError("Could not extract a valid 2-column table.") from None
         return _build_spectrum(
-            df["Wavenumber"].to_numpy(), df["Intensity"].to_numpy(), scale, source, technique
+            df["Wavenumber"].to_numpy(), df["Intensity"].to_numpy(), scale, source,
+            technique, raw_bytes=file_content,
         )
 
     if file_type == "xlsx":
@@ -336,7 +344,8 @@ def parse_csv_xlsx(file_content: bytes, file_type: str,
             raise ValueError("Fewer than 2 numeric columns in XLSX.")
         df = raw[numeric_cols[:2]].apply(pd.to_numeric, errors="coerce").dropna()
         return _build_spectrum(
-            df.iloc[:, 0].to_numpy(), df.iloc[:, 1].to_numpy(), scale, source, technique
+            df.iloc[:, 0].to_numpy(), df.iloc[:, 1].to_numpy(), scale, source,
+            technique, raw_bytes=file_content,
         )
 
     raise ValueError(f"Unsupported file type: {file_type!r}")
