@@ -176,9 +176,14 @@ def overlay_figure(spectra: dict[str, Spectrum],
             x=spec.wavenumber[order], y=y, mode="lines",
             name=name, line=dict(color=color, width=1.5),
         ))
+    if spectra:
+        xmin_all = float(min(s.wavenumber.min() for s in spectra.values()))
+        xmax_all = float(max(s.wavenumber.max() for s in spectra.values()))
+    else:
+        xmin_all, xmax_all = be0.x_min, be0.x_max
     fig.update_layout(
         title=dict(text="Comparação de Espectros (sobrepostos)", font=dict(size=16)),
-        xaxis=dict(title=be0.x_label, range=[be0.x_max, be0.x_min],
+        xaxis=dict(title=be0.x_label, range=[xmax_all, xmin_all],
                    tickmode="linear", dtick=500, showgrid=True,
                    gridcolor="rgba(128,128,128,0.2)"),
         yaxis=dict(title=be0.y_label, showgrid=True, gridcolor="rgba(128,128,128,0.2)"),
@@ -205,6 +210,11 @@ def _comparison_figure_mpl(specs: dict[str, Spectrum], show_absorbance: bool,
         matplotlib.style.use("dark_background")
     n = len(specs)
     be0 = get_backend(next(iter(specs.values())).technique) if specs else get_backend("ftir")
+    if specs:
+        xmin_all = float(min(s.wavenumber.min() for s in specs.values()))
+        xmax_all = float(max(s.wavenumber.max() for s in specs.values()))
+    else:
+        xmin_all, xmax_all = be0.x_min, be0.x_max
     if stacked:
         fig, axes = plt.subplots(n, 1, figsize=figsize, sharex=True)
         if n == 1:
@@ -215,7 +225,7 @@ def _comparison_figure_mpl(specs: dict[str, Spectrum], show_absorbance: bool,
             be = get_backend(spec.technique)
             ax.plot(spec.wavenumber[order], y, color="#1f77b4", linewidth=1.2)
             ax.set_title(name, fontsize=10)
-            ax.set_xlim(be.x_max, be.x_min)
+            ax.set_xlim(xmax_all, xmin_all)
             ax.grid(True, alpha=0.25)
             ax.set_ylabel(be.y_label, fontsize=8)
         axes[-1].set_xlabel(be0.x_label)
@@ -226,7 +236,7 @@ def _comparison_figure_mpl(specs: dict[str, Spectrum], show_absorbance: bool,
             order = np.argsort(spec.wavenumber)[::-1]
             y = spec.signal[order]
             ax.plot(spec.wavenumber[order], y, color=color, linewidth=1.2, label=name)
-        ax.set_xlim(be0.x_max, be0.x_min)
+        ax.set_xlim(xmax_all, xmin_all)
         ax.set_xlabel(be0.x_label)
         ax.set_ylabel(be0.y_label)
         ax.set_title("Comparação de Espectros")
@@ -322,7 +332,8 @@ def signal_figure(spec: Spectrum, peaks: object | None = None,
         ))
     fig.update_layout(
         title=dict(text=f"{be.name} — {title}", font=dict(size=16)),
-        xaxis=dict(title=be.x_label, range=[be.x_max, be.x_min],
+        xaxis=dict(title=be.x_label,
+                   range=[float(x.max()), float(x.min())],
                    showgrid=True, gridcolor="rgba(128,128,128,0.2)",
                    tickmode="linear", dtick=500),
         yaxis=dict(title=be.y_label, showgrid=True, gridcolor="rgba(128,128,128,0.2)"),
@@ -357,7 +368,11 @@ def signal_figure_mpl(spec: Spectrum, peaks: object | None = None,
     ax.set_xlabel(be.x_label)
     ax.set_ylabel(be.y_label)
     ax.set_title(f"{be.name} — {title}")
-    ax.set_xlim(be.x_max, be.x_min)
+    # Use the data's own range, not the technique's full range, so spectra
+    # that don't span the whole window (e.g. Raman 100-3200 inside 100-4000)
+    # aren't pushed to one side with empty margin.
+    xmin, xmax = float(spec.wavenumber.min()), float(spec.wavenumber.max())
+    ax.set_xlim(xmax, xmin)
     ax.grid(True, alpha=0.25)
     if peaks is not None and not getattr(peaks, "empty", True):
         pk = peaks.sort_values("Wavenumber", ascending=False)

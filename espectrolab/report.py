@@ -142,11 +142,18 @@ def generate_pdf(
     story = []
 
     if logo_path is not None and Path(logo_path).exists():
+        from reportlab.lib.utils import ImageReader
+
+        raw = ImageReader(str(logo_path))
+        iw, ih = raw.getSize()
+        max_w, max_h = 3.0 * cm, 1.4 * cm  # compact header logo
+        scale = min(max_w / iw, max_h / ih)
         logo = Image(str(logo_path))
-        logo.drawWidth = 3.2 * cm
-        logo.drawHeight = 3.2 * cm
+        logo.drawWidth = iw * scale
+        logo.drawHeight = ih * scale
         logo.hAlign = "LEFT"
         story.append(logo)
+        story.append(Spacer(1, 0.15 * cm))
     story.append(Paragraph(title, styles["Header"]))
     story.append(Spacer(1, 0.3 * cm))
 
