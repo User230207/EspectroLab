@@ -38,11 +38,18 @@ KNOWN_SCALES = ("percent", "fraction", "absorbance")
 
 @dataclass
 class Spectrum:
-    """Internal, analysis-ready representation of a single FTIR spectrum."""
+    """Internal, analysis-ready representation of a single spectrum.
+
+    For FTIR the intensity column carries transmittance/absorbance and the
+    ``transmittance`` / ``absorbance`` properties apply the physical
+    transform. For other techniques (Raman, DRX, TGA) the intensity column
+    is the measured signal directly and ``signal`` returns it as-is.
+    """
 
     wavenumber: np.ndarray
     intensity: np.ndarray
     scale: str = "absorbance"
+    technique: str = "ftir"
     metadata: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -56,6 +63,16 @@ class Spectrum:
             raise ValueError(
                 f"scale must be one of {KNOWN_SCALES}, got {self.scale!r}"
             )
+
+    @property
+    def signal(self) -> np.ndarray:
+        """The analytic y-values used for plotting/peak detection.
+
+        FTIR: absorbance (A = -log10 T). Other techniques: raw intensity.
+        """
+        if self.technique == "ftir":
+            return self.absorbance
+        return self.intensity
 
     @property
     def transmittance(self) -> np.ndarray:
@@ -102,6 +119,7 @@ class Spectrum:
             wavenumber=self.wavenumber[mask],
             intensity=self.intensity[mask],
             scale=self.scale,
+            technique=self.technique,
             metadata=dict(self.metadata),
         )
 
@@ -130,7 +148,8 @@ def _scale_from_data(values: np.ndarray) -> str:
 
 
 def _build_spectrum(wavenumber: np.ndarray, intensity: np.ndarray,
-                    scale: str | None, source: str) -> Spectrum:
+                    scale: str | None, source: str,
+                    technique: str = "ftir") -> Spectrum:
     intensity = np.asarray(intensity, dtype=float)
     wavenumber = np.asarray(wavenumber, dtype=float)
     if scale is None:
@@ -140,23 +159,29 @@ def _build_spectrum(wavenumber: np.ndarray, intensity: np.ndarray,
         if scale not in KNOWN_SCALES:
             raise ValueError(f"scale must be one of {KNOWN_SCALES}, got {scale!r}")
         logger.info("Using explicit scale=%s for %s", scale, source)
+    # Trim to the spectral range appropriate for the technique (not the global
+    # FTIR range), so e.g. Raman/DRX data are not clipped to 500-4000.
+    from .techniques import get_backend
+    be = get_backend(technique)
     spec = Spectrum(
         wavenumber=wavenumber,
         intensity=intensity,
         scale=scale,
+        technique=technique,
         metadata={
             "source": source,
             "scale": scale,
+            "technique": technique,
             "n_points": int(wavenumber.size),
             "wn_min": float(wavenumber.min()),
             "wn_max": float(wavenumber.max()),
         },
     )
-    return spec.trim()
+    return spec.trim(wn_min=be.x_min, wn_max=be.x_max)
 
 
 def parse_text(text: str, scale: str | None = None,
-               source: str = "text") -> Spectrum:
+               source: str = "text", technique: str = "ftir") -> Spectrum:
     """Parse whitespace/comma/semicolon separated ``wn<sep>value`` lines.
 
     Comment lines (starting with ``#``) and blank lines are ignored.
@@ -178,11 +203,12 @@ def parse_text(text: str, scale: str | None = None,
     if not rows:
         raise ValueError("No valid numeric wn/value pairs found in text.")
     wn, val = zip(*rows, strict=True)
-    return _build_spectrum(np.array(wn), np.array(val), scale, source)
+    return _build_spectrum(np.array(wn), np.array(val), scale, source, technique)
 
 
 def parse_csv_xlsx(file_content: bytes, file_type: str,
-                   scale: str | None = None, source: str = "file") -> Spectrum:
+                   scale: str | None = None, source: str = "file",
+                   technique: str = "ftir") -> Spectrum:
     """Parse CSV/TXT/XLSX bytes into a Spectrum.
 
     For CSV/TXT, encoding and delimiter are auto-detected. The first two
@@ -239,7 +265,7 @@ def parse_csv_xlsx(file_content: bytes, file_type: str,
         if df is None or df.empty:
             raise ValueError("Could not extract a valid 2-column table.") from None
         return _build_spectrum(
-            df["Wavenumber"].to_numpy(), df["Intensity"].to_numpy(), scale, source
+            df["Wavenumber"].to_numpy(), df["Intensity"].to_numpy(), scale, source, technique
         )
 
     if file_type == "xlsx":
@@ -256,14 +282,14 @@ def parse_csv_xlsx(file_content: bytes, file_type: str,
             raise ValueError("Fewer than 2 numeric columns in XLSX.")
         df = raw[numeric_cols[:2]].apply(pd.to_numeric, errors="coerce").dropna()
         return _build_spectrum(
-            df.iloc[:, 0].to_numpy(), df.iloc[:, 1].to_numpy(), scale, source
+            df.iloc[:, 0].to_numpy(), df.iloc[:, 1].to_numpy(), scale, source, technique
         )
 
     raise ValueError(f"Unsupported file type: {file_type!r}")
 
 
 def read_spectrum(path: str | Path, scale: str | None = None,
-                  file_type: str | None = None) -> Spectrum:
+                  file_type: str | None = None, technique: str = "ftir") -> Spectrum:
     """Read a spectrum from a file path (csv/txt/xlsx).
 
     Raw files are treated as immutable: this function only reads them and
@@ -272,4 +298,4 @@ def read_spectrum(path: str | Path, scale: str | None = None,
     p = Path(path)
     ft = file_type or p.suffix.lstrip(".").lower()
     data = p.read_bytes()
-    return parse_csv_xlsx(data, ft, scale=scale, source=str(p))
+    return parse_csv_xlsx(data, ft, scale=scale, source=str(p), technique=technique)

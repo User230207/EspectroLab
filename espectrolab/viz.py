@@ -36,17 +36,10 @@ def _require_plotly():
 def spectrum_figure(spec: Spectrum, peaks: object | None = None,
                     title: str = "Espectro FTIR", show_absorbance: bool = True,
                     color: str = "#1f77b4", dark: bool = False):
-    """Single-spectrum absorbance/transmittance figure.
+    """Single-spectrum figure (FTIR: absorbance/transmittance).
 
-    Parameters
-    ----------
-    spec : Spectrum
-        Already-preprocessed spectrum (baseline/ATR/smoothing applied by
-        the caller if desired).
-    peaks : pd.DataFrame | None
-        Detected peaks (from ``espectrolab.analysis.detect_peaks``) to mark.
-    show_absorbance : bool
-        Plot absorbance (default) or transmittance.
+    For non-FTIR techniques use :func:`signal_figure`, which plots the
+    technique's native signal.
     """
     col = "Absorbancia" if show_absorbance else "Transmitancia"
     df = spec.df.sort_values("Wavenumber", ascending=False).reset_index(drop=True)
@@ -114,7 +107,12 @@ def spectrum_figure(spec: Spectrum, peaks: object | None = None,
 def comparison_figure(spectra: dict[str, Spectrum],
                       show_absorbance: bool = False,
                       dark: bool = False):
-    """Stacked, x-axis-shared comparison of several spectra."""
+    """Stacked, x-axis-shared comparison of several spectra.
+
+    Uses each spectrum's native ``signal`` (absorbance for FTIR, raw
+    intensity otherwise) and the axis labels of its technique backend.
+    """
+    from .techniques import get_backend
     names = list(spectra.keys())
     n = len(names)
     altura = max(400, n * 200)
@@ -123,28 +121,30 @@ def comparison_figure(spectra: dict[str, Spectrum],
         rows=n, cols=1, shared_xaxes=True, vertical_spacing=0.06,
         subplot_titles=names,
     )
+    be0 = get_backend(next(iter(spectra.values())).technique)
     for i, name in enumerate(names):
         spec = spectra[name]
+        be = get_backend(spec.technique)
         color = SAMPLE_PALETTE[i % len(SAMPLE_PALETTE)]
         order = np.argsort(spec.wavenumber)[::-1]
-        y = spec.absorbance[order] if show_absorbance else spec.transmittance[order]
+        y = spec.signal[order]
         fig.add_trace(
             go.Scatter(x=spec.wavenumber[order], y=y, mode="lines",
                        name=name, line=dict(color=color, width=1.5)),
             row=i + 1, col=1,
         )
         fig.update_yaxes(
-            title_text="Absorbância (u.a.)" if show_absorbance else "Transmitância",
+            title_text=be.y_label,
             title_font=dict(size=10), showgrid=True,
             gridcolor="rgba(128,128,128,0.2)", row=i + 1, col=1,
         )
     fig.update_xaxes(
-        title_text="Número de Onda (cm⁻¹)", range=[WN_MAX, WN_MIN],
+        title_text=be0.x_label, range=[be0.x_max, be0.x_min],
         tickmode="linear", dtick=500, showgrid=True,
         gridcolor="rgba(128,128,128,0.2)", row=n, col=1,
     )
     fig.update_layout(
-        title=dict(text="Comparação de Espectros FTIR", font=dict(size=16)),
+        title=dict(text="Comparação de Espectros", font=dict(size=16)),
         height=altura, template="plotly_dark" if dark else "plotly_white",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
         margin=dict(l=70, r=30, t=80, b=60),
@@ -159,25 +159,29 @@ def overlay_figure(spectra: dict[str, Spectrum],
 
     All spectra are plotted on the same axes (same wavenumber range as the
     single-spectrum view), each in its own color, so band shifts between
-    samples are directly visible.
+    samples are directly visible. Uses each spectrum's native signal.
     """
+    from .techniques import get_backend
     go, _ = _require_plotly()
     fig = go.Figure()
+    if spectra:
+        be0 = get_backend(next(iter(spectra.values())).technique)
+    else:
+        be0 = get_backend("ftir")
     for i, (name, spec) in enumerate(spectra.items()):
         color = SAMPLE_PALETTE[i % len(SAMPLE_PALETTE)]
         order = np.argsort(spec.wavenumber)[::-1]
-        y = spec.absorbance[order] if show_absorbance else spec.transmittance[order]
+        y = spec.signal[order]
         fig.add_trace(go.Scatter(
             x=spec.wavenumber[order], y=y, mode="lines",
             name=name, line=dict(color=color, width=1.5),
         ))
     fig.update_layout(
-        title=dict(text="Comparação de Espectros FTIR (sobrepostos)", font=dict(size=16)),
-        xaxis=dict(title="Número de Onda (cm⁻¹)", range=[WN_MAX, WN_MIN],
+        title=dict(text="Comparação de Espectros (sobrepostos)", font=dict(size=16)),
+        xaxis=dict(title=be0.x_label, range=[be0.x_max, be0.x_min],
                    tickmode="linear", dtick=500, showgrid=True,
                    gridcolor="rgba(128,128,128,0.2)"),
-        yaxis=dict(title="Absorbância (u.a.)" if show_absorbance else "Transmitância",
-                   showgrid=True, gridcolor="rgba(128,128,128,0.2)"),
+        yaxis=dict(title=be0.y_label, showgrid=True, gridcolor="rgba(128,128,128,0.2)"),
         template="plotly_dark" if dark else "plotly_white",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
         height=520, margin=dict(l=60, r=30, t=80, b=60),
@@ -186,8 +190,9 @@ def overlay_figure(spectra: dict[str, Spectrum],
 
 
 def _comparison_figure_mpl(specs: dict[str, Spectrum], show_absorbance: bool,
-                           dark: bool, stacked: bool, figsize: tuple[float, float]):
+                          dark: bool, stacked: bool, figsize: tuple[float, float]):
     """Matplotlib backend for comparison figures (PNG/PDF export)."""
+    from .techniques import get_backend
     try:
         import matplotlib
         import matplotlib.pyplot as plt
@@ -199,30 +204,32 @@ def _comparison_figure_mpl(specs: dict[str, Spectrum], show_absorbance: bool,
     if dark:
         matplotlib.style.use("dark_background")
     n = len(specs)
+    be0 = get_backend(next(iter(specs.values())).technique) if specs else get_backend("ftir")
     if stacked:
         fig, axes = plt.subplots(n, 1, figsize=figsize, sharex=True)
         if n == 1:
             axes = [axes]
         for ax, (name, spec) in zip(axes, specs.items(), strict=False):
             order = np.argsort(spec.wavenumber)[::-1]
-            y = spec.absorbance[order] if show_absorbance else spec.transmittance[order]
+            y = spec.signal[order]
+            be = get_backend(spec.technique)
             ax.plot(spec.wavenumber[order], y, color="#1f77b4", linewidth=1.2)
             ax.set_title(name, fontsize=10)
-            ax.set_xlim(WN_MAX, WN_MIN)
+            ax.set_xlim(be.x_max, be.x_min)
             ax.grid(True, alpha=0.25)
-            ax.set_ylabel("A (u.a.)" if show_absorbance else "T", fontsize=8)
-        axes[-1].set_xlabel("Número de Onda (cm⁻¹)")
+            ax.set_ylabel(be.y_label, fontsize=8)
+        axes[-1].set_xlabel(be0.x_label)
     else:
         fig, ax = plt.subplots(figsize=figsize)
         for i, (name, spec) in enumerate(specs.items()):
             color = SAMPLE_PALETTE[i % len(SAMPLE_PALETTE)]
             order = np.argsort(spec.wavenumber)[::-1]
-            y = spec.absorbance[order] if show_absorbance else spec.transmittance[order]
+            y = spec.signal[order]
             ax.plot(spec.wavenumber[order], y, color=color, linewidth=1.2, label=name)
-        ax.set_xlim(WN_MAX, WN_MIN)
-        ax.set_xlabel("Número de Onda (cm⁻¹)")
-        ax.set_ylabel("Absorbância (u.a.)" if show_absorbance else "Transmitância")
-        ax.set_title("Comparação de Espectros FTIR")
+        ax.set_xlim(be0.x_max, be0.x_min)
+        ax.set_xlabel(be0.x_label)
+        ax.set_ylabel(be0.y_label)
+        ax.set_title("Comparação de Espectros")
         ax.grid(True, alpha=0.25)
         ax.legend(fontsize=8)
     fig.tight_layout()
@@ -280,6 +287,85 @@ def spectrum_figure_mpl(spec: Spectrum, peaks: object | None = None,
         for _, r in top.iterrows():
             ax.annotate(f"{r['Wavenumber']:.0f}",
                         (r["Wavenumber"], r[ycol] if ycol in pk else r["Absorbancia"]),
+                        textcoords="offset points", xytext=(0, 4), fontsize=8,
+                        color="red", ha="center")
+    fig.tight_layout()
+    return fig
+
+
+def signal_figure(spec: Spectrum, peaks: object | None = None,
+                  title: str = "Espectro", dark: bool = False,
+                  backend: object | None = None):
+    """Technique-agnostic single-spectrum figure.
+
+    Plots ``spec.signal`` (absorbance for FTIR, raw intensity otherwise) with
+    axis labels taken from the technique ``backend``.
+    """
+    from .techniques import get_backend
+    be = backend or get_backend(spec.technique)
+    order = np.argsort(spec.wavenumber)[::-1]
+    x = spec.wavenumber[order]
+    y = spec.signal[order]
+    go, _ = _require_plotly()
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=x, y=y, mode="lines", name=title,
+                             line=dict(color="#1f77b4", width=1.5)))
+    if peaks is not None and not getattr(peaks, "empty", True):
+        pk = peaks.sort_values("Wavenumber", ascending=False)
+        fig.add_trace(go.Scatter(
+            x=pk["Wavenumber"].values, y=pk["Absorbancia"].values,
+            mode="markers+text", name="Picos",
+            marker=dict(color="red", size=7),
+            text=pk["Wavenumber"].astype(int).astype(str),
+            textposition="top center", textfont=dict(color="red", size=9),
+            hovertemplate="ν=%{x} cm⁻¹<br>A=%{y}<extra></extra>",
+        ))
+    fig.update_layout(
+        title=dict(text=f"{be.name} — {title}", font=dict(size=16)),
+        xaxis=dict(title=be.x_label, range=[be.x_max, be.x_min],
+                   showgrid=True, gridcolor="rgba(128,128,128,0.2)",
+                   tickmode="linear", dtick=500),
+        yaxis=dict(title=be.y_label, showgrid=True, gridcolor="rgba(128,128,128,0.2)"),
+        template="plotly_dark" if dark else "plotly_white",
+        height=520, margin=dict(l=70, r=30, t=80, b=60),
+    )
+    return fig
+
+
+def signal_figure_mpl(spec: Spectrum, peaks: object | None = None,
+                      title: str = "Espectro", dark: bool = False,
+                      figsize: tuple[float, float] = (10, 5),
+                      backend: object | None = None):
+    """Matplotlib rendition of ``signal_figure`` (for PNG/PDF export)."""
+    from .techniques import get_backend
+    be = backend or get_backend(spec.technique)
+    try:
+        import matplotlib
+        import matplotlib.pyplot as plt
+    except ImportError as exc:  # pragma: no cover
+        raise ImportError(
+            "matplotlib is required for PNG/PDF export. Install with "
+            "`uv sync --extra viz` or `pip install matplotlib`."
+        ) from exc
+    if dark:
+        matplotlib.style.use("dark_background")
+    order = np.argsort(spec.wavenumber)[::-1]
+    x = spec.wavenumber[order]
+    y = spec.signal[order]
+    fig, ax = plt.subplots(figsize=figsize)
+    ax.plot(x, y, color="#1f77b4", linewidth=1.2)
+    ax.set_xlabel(be.x_label)
+    ax.set_ylabel(be.y_label)
+    ax.set_title(f"{be.name} — {title}")
+    ax.set_xlim(be.x_max, be.x_min)
+    ax.grid(True, alpha=0.25)
+    if peaks is not None and not getattr(peaks, "empty", True):
+        pk = peaks.sort_values("Wavenumber", ascending=False)
+        ax.scatter(pk["Wavenumber"].values, pk["Absorbancia"].values,
+                   color="red", s=20, zorder=5)
+        top = pk.nlargest(8, "Prominence") if "Prominence" in pk.columns else pk.head(8)
+        for _, r in top.iterrows():
+            ax.annotate(f"{r['Wavenumber']:.0f}", (r["Wavenumber"], r["Absorbancia"]),
                         textcoords="offset points", xytext=(0, 4), fontsize=8,
                         color="red", ha="center")
     fig.tight_layout()

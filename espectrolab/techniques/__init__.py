@@ -1,0 +1,103 @@
+"""Multi-technique dispatch for EspectroLab.
+
+Each supported technique has a backend that describes:
+  * the x-axis unit / label,
+  * the y-axis (signal) label and default scale,
+  * the default preprocessing pipeline,
+  * whether FTIR-specific transforms (transmittance/ATR) apply.
+
+The core library (io.Spectrum, preprocessing, analysis.detect_peaks, viz)
+is technique-agnostic where possible; the backend only supplies the
+metadata and technique-specific defaults so the UI can adapt.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass
+class TechniqueBackend:
+    """Describes one supported measurement technique."""
+
+    key: str
+    name: str
+    x_label: str = "Número de Onda (cm⁻¹)"
+    y_label: str = "Absorbância (u.a.)"
+    # FTIR only: signal derived from transmittance; others use raw intensity.
+    ftir_like: bool = False
+    # Default preprocessing flags (used to seed the UI controls).
+    default_baseline: bool = False
+    default_atr: bool = False
+    default_smooth: bool = False
+    # Spectral range used for trimming / axis limits (cm⁻¹ unless noted).
+    x_min: float = 400.0
+    x_max: float = 4000.0
+    note: str = ""
+
+
+# Registry of supported techniques. Add new ones here.
+BACKENDS: dict[str, TechniqueBackend] = {
+    "ftir": TechniqueBackend(
+        key="ftir",
+        name="FTIR (Infravermelho)",
+        x_label="Número de Onda (cm⁻¹)",
+        y_label="Absorbância (u.a.)",
+        ftir_like=True,
+        default_baseline=False,
+        default_atr=False,
+        default_smooth=False,
+        x_min=500.0,
+        x_max=4000.0,
+        note="Absorbância derivada de transmitância; suporta correção ATR.",
+    ),
+    "raman": TechniqueBackend(
+        key="raman",
+        name="Raman",
+        x_label="Raman shift (cm⁻¹)",
+        y_label="Intensidade (cps)",
+        ftir_like=False,
+        default_baseline=True,
+        default_atr=False,
+        default_smooth=True,
+        x_min=100.0,
+        x_max=4000.0,
+        note="Intensidade de espalhamento; baseline de fluorescência comum.",
+    ),
+    "drx": TechniqueBackend(
+        key="drx",
+        name="DRX (Difração de Raios-X)",
+        x_label="2θ (°)",
+        y_label="Contagem (cps)",
+        ftir_like=False,
+        default_baseline=True,
+        default_atr=False,
+        default_smooth=True,
+        x_min=5.0,
+        x_max=90.0,
+        note="Eixo em 2θ; picos revelam fases cristalinas.",
+    ),
+    "tga": TechniqueBackend(
+        key="tga",
+        name="TGA (Análise Termogravimétrica)",
+        x_label="Temperatura (°C)",
+        y_label="Massa (%)",
+        ftir_like=False,
+        default_baseline=False,
+        default_atr=False,
+        default_smooth=True,
+        x_min=25.0,
+        x_max=1000.0,
+        note="Perda de massa vs temperatura.",
+    ),
+}
+
+
+def get_backend(technique: str) -> TechniqueBackend:
+    """Return the backend for a technique key (defaults to FTIR)."""
+    return BACKENDS.get(technique, BACKENDS["ftir"])
+
+
+def available_techniques() -> list[TechniqueBackend]:
+    """List of supported technique backends."""
+    return list(BACKENDS.values())

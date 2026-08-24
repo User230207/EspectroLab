@@ -64,7 +64,7 @@ def detect_peaks(spec: Spectrum, prominence_min: float = 0.02,
         Columns: Wavenumber, Absorbancia, Transmitancia, Prominence,
         Ligacao. Empty (with those columns) when no peaks are found.
     """
-    y = spec.absorbance
+    y = spec.signal
     wn = spec.wavenumber
     # find_peaks cannot handle NaN; replace invalid points with a very low
     # value so they are never detected as peaks, then filter the results.

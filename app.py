@@ -15,6 +15,7 @@ import streamlit as st
 
 import espectrolab as el
 from espectrolab.io import Spectrum
+from espectrolab.techniques import available_techniques, get_backend
 
 logging.getLogger("espectrolab").setLevel(logging.INFO)
 
@@ -45,11 +46,33 @@ if _tema:
     )
 
 
+# ── Tela de seleção de técnica (tipo "login") ────────────────────────────
+technique = st.session_state.get("technique", None)
+if technique is None:
+    st.title("🧪 EspectroLab")
+    st.subheader("Selecione o tipo de funcionamento")
+    opts = available_techniques()
+    cols = st.columns(len(opts))
+    for i, be in enumerate(opts):
+        with cols[i]:
+            if st.button(f"**{be.name}**\n\n_{be.note}_", key=f"sel_{be.key}", use_container_width=True):
+                st.session_state["technique"] = be.key
+                st.rerun()
+    st.stop()
+
+be = get_backend(technique)
+st.sidebar.success(f"Modo ativo: **{be.name}**")
+if st.sidebar.button("↩️ Trocar técnica", key="trocar"):
+    del st.session_state["technique"]
+    st.rerun()
+
+
 def _load_uploaded(uploaded) -> Spectrum | None:
     """Parse an uploaded CSV/TXT/XLSX into a Spectrum."""
     try:
         ft = uploaded.name.rsplit(".", 1)[-1].lower()
-        return el.io.parse_csv_xlsx(uploaded.getvalue(), ft, source=uploaded.name)
+        return el.io.parse_csv_xlsx(
+            uploaded.getvalue(), ft, source=uploaded.name, technique=technique)
     except Exception as e:  # noqa: BLE001
         st.error(f"Erro ao ler {uploaded.name}: {e}")
         return None
@@ -57,7 +80,7 @@ def _load_uploaded(uploaded) -> Spectrum | None:
 
 def _load_text(text: str) -> Spectrum | None:
     try:
-        return el.parse_text(text, source="manual")
+        return el.parse_text(text, source="manual", technique=technique)
     except ValueError as e:
         st.error(f"Erro: {e}")
         return None
@@ -77,12 +100,16 @@ with st.sidebar:
     suavizar = st.checkbox("Suavização (Savitzky-Golay)", value=False)
     w_sg = st.slider("Janela SG", 5, 51, 11, 2) if suavizar else 11
     baseline = st.checkbox("Correção de Baseline (ALS)", value=False)
-    aplicar_atr = st.checkbox("Correção ATR", value=False)
-    if aplicar_atr:
-        c1, c2 = st.columns(2)
-        ang = c1.number_input("Ângulo (°)", 20.0, 70.0, 45.0)
-        n_s = c2.number_input("n amostra", 1.0, 3.0, 1.5)
+    if technique == "ftir":
+        aplicar_atr = st.checkbox("Correção ATR", value=False)
+        if aplicar_atr:
+            c1, c2 = st.columns(2)
+            ang = c1.number_input("Ângulo (°)", 20.0, 70.0, 45.0)
+            n_s = c2.number_input("n amostra", 1.0, 3.0, 1.5)
+        else:
+            ang, n_s = 45.0, 1.5
     else:
+        aplicar_atr = False
         ang, n_s = 45.0, 1.5
 
 # ── Tabs ─────────────────────────────────────────────────────────────────
@@ -122,7 +149,7 @@ with aba1:
         st.session_state["spec_proc"] = s
         st.session_state["peaks"] = peaks
 
-        fig = el.viz.spectrum_figure(s, peaks=peaks, title=nome, dark=tema_escuro)
+        fig = el.viz.signal_figure(s, peaks=peaks, title=nome, dark=tema_escuro, backend=be)
         st.plotly_chart(fig, use_container_width=True)
         st.subheader("📋 Picos Detectados")
         if peaks.empty:
@@ -143,8 +170,8 @@ with aba1:
             try:
                 import io as _io
                 # Figures always use a light background regardless of UI theme.
-                mpl_fig = el.viz.spectrum_figure_mpl(
-                    s, peaks=peaks, title=nome, dark=False)
+                mpl_fig = el.viz.signal_figure_mpl(
+                    s, peaks=peaks, title=nome, dark=False, backend=be)
                 png_bytes = _io.BytesIO()
                 mpl_fig.savefig(png_bytes, format="png", dpi=150, bbox_inches="tight")
                 import matplotlib.pyplot as plt
@@ -274,11 +301,11 @@ with aba2:
         st.info("Carregue um ou mais espectros para comparar.")
 
 with aba4:
-    st.subheader("📐 Razão entre Bandas Espectrais")
+    st.subheader("📐 Razão entre Bandas / Janelas")
     s_cmp = st.session_state.get("spec_proc")
     if s_cmp is None:
         st.info("Carregue e processe um espectro na aba Análise Individual primeiro.")
-    else:
+    elif technique == "ftir":
         ratios = el.load_band_ratios()
         opt = st.selectbox(
             "Razão pré-definida",
@@ -302,11 +329,16 @@ with aba4:
         if st.button("▶️ Calcular Razão", key="calc_ratio"):
             val = el.compute_named_ratio(s_cmp, custom, method=metric)
             st.success(f"**{rdef['name']} = {val:.4f}**")
-        # Plot with shaded ratio windows
-        fig_r = el.viz.spectrum_figure(s_cmp, peaks=st.session_state.get("peaks"),
-                                       title=nome, dark=tema_escuro)
+        fig_r = el.viz.signal_figure(s_cmp, peaks=st.session_state.get("peaks"),
+                                     title=nome, dark=tema_escuro, backend=be)
         fig_r.add_vrect(x0=nlo, x1=nhi, fillcolor="rgba(31,119,195,0.15)",
                         line_width=0, annotation_text="num", annotation_position="top left")
         fig_r.add_vrect(x0=dlo, x1=dhi, fillcolor="rgba(255,127,14,0.15)",
                         line_width=0, annotation_text="den", annotation_position="top right")
+        st.plotly_chart(fig_r, use_container_width=True)
+    else:
+        st.info(f"Calculadora de razões químicas é específica de FTIR. "
+                f"Mostrando o gráfico de {be.name}.")
+        fig_r = el.viz.signal_figure(s_cmp, peaks=st.session_state.get("peaks"),
+                                     title=nome, dark=tema_escuro, backend=be)
         st.plotly_chart(fig_r, use_container_width=True)
