@@ -79,19 +79,20 @@ with aba1:
             spec = _load_text(txt)
 
     if spec is not None:
-        # Pipeline
+        # Pipeline — ATR is applied to the RAW signal first (physical
+        # correction of the measurement), then baseline, then smoothing.
         s = spec
-        if baseline:
-            s = el.correct_baseline(s)
         if aplicar_atr:
             s = el.atr_correct(s, angle_deg=ang, n_sample=n_s)
+        if baseline:
+            s = el.correct_baseline(s)
         if suavizar:
             s = el.smooth_spectrum(s, window=w_sg)
         peaks = el.detect_peaks(s, prominence_min=prom, distance_min=dist)
 
         st.plotly_chart(
             el.viz.spectrum_figure(s, peaks=peaks, title=nome, dark=tema_escuro),
-            use_container_width=True,
+            use_container_width=True, theme="dark" if tema_escuro else "streamlit",
         )
         st.subheader("📋 Picos Detectados")
         if peaks.empty:

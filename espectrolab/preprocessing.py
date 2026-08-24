@@ -66,12 +66,20 @@ def baseline_als(y: np.ndarray, lam: float = 1e5, p: float = 0.01,
 
 def correct_baseline(spec: Spectrum, lam: float = 1e5, p: float = 0.01,
                      niter: int = 10) -> Spectrum:
-    """Return a baseline-corrected copy (absorbance - baseline)."""
-    bl = baseline_als(spec.absorbance, lam=lam, p=p, niter=niter)
-    corrected = spec.absorbance - bl
+    """Return a baseline-corrected copy (absorbance - baseline).
+
+    Points with invalid absorbance (NaN, from T<=0 in the raw data) are
+    left as NaN rather than corrupting the baseline fit.
+    """
+    y = spec.absorbance
+    out = np.full_like(y, np.nan)
+    valid = ~np.isnan(y)
+    if valid.sum() >= 3:
+        bl = baseline_als(y[valid], lam=lam, p=p, niter=niter)
+        out[valid] = y[valid] - bl
     return Spectrum(
         wavenumber=spec.wavenumber,
-        intensity=corrected,
+        intensity=out,
         scale="absorbance",
         metadata={**spec.metadata, "baseline": {"lam": lam, "p": p, "niter": niter}},
     )
@@ -96,10 +104,19 @@ def smooth(y: np.ndarray, window: int = 11, polyorder: int = 3) -> np.ndarray:
 
 def smooth_spectrum(spec: Spectrum, window: int = 11,
                    polyorder: int = 3) -> Spectrum:
-    """Return a smoothed copy. Smoothing is applied to absorbance."""
+    """Return a smoothed copy. Smoothing is applied to absorbance.
+
+    Invalid points (NaN) are left untouched so they are not smeared into
+    neighboring valid data.
+    """
+    y = spec.absorbance
+    out = y.copy()
+    valid = ~np.isnan(y)
+    if valid.sum() >= max(window, polyorder + 2):
+        out[valid] = smooth(y[valid], window=window, polyorder=polyorder)
     return Spectrum(
         wavenumber=spec.wavenumber,
-        intensity=smooth(spec.absorbance, window=window, polyorder=polyorder),
+        intensity=out,
         scale="absorbance",
         metadata={**spec.metadata, "smooth": {"window": window, "polyorder": polyorder}},
     )

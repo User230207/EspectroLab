@@ -63,7 +63,11 @@ def detect_peaks(spec: Spectrum, prominence_min: float = 0.02,
     """
     y = spec.absorbance
     wn = spec.wavenumber
-    idx, props = find_peaks(y, prominence=prominence_min, distance=distance_min)
+    # find_peaks cannot handle NaN; replace invalid points with a very low
+    # value so they are never detected as peaks, then filter the results.
+    y_clean = np.where(np.isnan(y), -np.inf, y)
+    idx, props = find_peaks(y_clean, prominence=prominence_min, distance=distance_min)
+    idx = idx[~np.isnan(wn[idx])]
     if len(idx) == 0:
         return pd.DataFrame(columns=[
             "Wavenumber", "Absorbancia", "Transmitancia", "Prominence", "Ligacao"

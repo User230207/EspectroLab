@@ -30,7 +30,8 @@ def test_spectrum_figure_builds():
     peaks = analysis.detect_peaks(spec)
     fig = viz.spectrum_figure(spec, peaks=peaks, title="Teste")
     assert fig is not None
-    assert len(fig.data) == 2  # spectrum line + peaks markers
+    # line trace + peaks markers + top-N text labels
+    assert len(fig.data) == 3
     assert fig.layout.xaxis.range == (4000, 500)
 
 

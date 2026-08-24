@@ -59,18 +59,28 @@ class Spectrum:
 
     @property
     def transmittance(self) -> np.ndarray:
-        """Transmittance in the 0..1 range."""
+        """Transmittance in the 0..1 range.
+
+        Invalid raw values (T <= 0, i.e. no detectable signal / detector
+        overflow) are returned as NaN rather than forced to a floor, so they
+        do not masquerade as absorbance bands after the -log10 transform.
+        """
         if self.scale == "percent":
-            return self.intensity / 100.0
-        if self.scale == "fraction":
-            return self.intensity
-        # absorbance -> transmittance
-        return 10.0 ** (-self.intensity)
+            t = self.intensity / 100.0
+        elif self.scale == "fraction":
+            t = self.intensity
+        else:  # absorbance -> transmittance
+            t = 10.0 ** (-self.intensity)
+        t = np.where(t > 0, t, np.nan)
+        return t
 
     @property
     def absorbance(self) -> np.ndarray:
-        """Absorbance (A = -log10 T), with a numerical floor for log(0)."""
-        return -np.log10(self.transmittance.clip(min=1e-6))
+        """Absorbance (A = -log10 T). Invalid T (<=0) yields NaN."""
+        t = self.transmittance
+        with np.errstate(divide="ignore"):
+            a = -np.log10(t)
+        return a
 
     @property
     def df(self) -> pd.DataFrame:

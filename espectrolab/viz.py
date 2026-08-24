@@ -65,17 +65,36 @@ def spectrum_figure(spec: Spectrum, peaks: object | None = None,
 
     if peaks is not None and not getattr(peaks, "empty", True):
         pk = peaks.sort_values("Wavenumber", ascending=False).reset_index(drop=True)
+        ycol = "Absorbancia" if "Absorbancia" in pk.columns else col
+        # Use hover (tooltip) for per-peak readout so labels never overlap;
+        # show a static text label only for the strongest peaks.
+        pk_top = pk.nlargest(8, "Prominence") if "Prominence" in pk.columns else pk.head(8)
         fig.add_trace(go.Scatter(
             x=pk["Wavenumber"].values,
-            y=pk[col].values if col in pk else pk["Absorbancia"].values,
-            mode="markers+text", name="Picos",
+            y=pk[ycol].values if ycol in pk else pk["Absorbancia"].values,
+            mode="markers", name="Picos",
             marker=dict(color="red", size=7, symbol="triangle-down"),
-            text=[f"{wn:.0f}" for wn in pk["Wavenumber"].values],
-            textposition="top center", textfont=dict(size=9),
+            customdata=np.stack([
+                pk["Wavenumber"].values,
+                pk[ycol].values if ycol in pk else pk["Absorbancia"].values,
+                pk["Ligacao"].values if "Ligacao" in pk.columns else [""] * len(pk),
+            ], axis=-1),
+            hovertemplate=(
+                "Pico<br>ν = %{customdata[0]:.0f} cm⁻¹<br>"
+                "A = %{customdata[1]:.4f}<br>%{customdata[2]}<extra></extra>"
+            ),
+        ))
+        fig.add_trace(go.Scatter(
+            x=pk_top["Wavenumber"].values,
+            y=pk_top[ycol].values if ycol in pk_top else pk_top["Absorbancia"].values,
+            mode="text", name="Rótulos",
+            text=[f"{wn:.0f}" for wn in pk_top["Wavenumber"].values],
+            textposition="top center", textfont=dict(size=9, color="red"),
+            hoverinfo="skip", showlegend=False,
         ))
 
     template = "plotly_dark" if dark else "plotly_white"
-    fig.update_layout(
+    layout = dict(
         title=dict(text=f"Espectro FTIR — {title}", font=dict(size=16)),
         xaxis=dict(title="Número de Onda (cm⁻¹)", range=[WN_MAX, WN_MIN],
                    tickmode="linear", dtick=500, showgrid=True,
@@ -85,6 +104,10 @@ def spectrum_figure(spec: Spectrum, peaks: object | None = None,
         template=template, legend=dict(orientation="h", yanchor="bottom", y=1.02),
         height=520, margin=dict(l=60, r=30, t=80, b=60),
     )
+    if dark:
+        layout.update(paper_bgcolor="#0e1117", plot_bgcolor="#0e1117",
+                      font=dict(color="#fafafa"))
+    fig.update_layout(**layout)
     return fig
 
 

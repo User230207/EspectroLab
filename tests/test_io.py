@@ -62,6 +62,17 @@ def test_percent_scale_conversion():
     np.testing.assert_allclose(spec.absorbance, [0.0, 1.0], atol=1e-9)
 
 
+def test_zero_transmittance_becomes_nan():
+    # T=0 is invalid (detector overflow / no signal), not a real band.
+    wn = np.array([500.0, 1000.0, 2000.0])
+    # 0%, 50%, 100% transmittance
+    spec = Spectrum(wn, np.array([0.0, 50.0, 100.0]), scale="percent")
+    assert np.isnan(spec.transmittance[0])
+    assert np.isnan(spec.absorbance[0])
+    # valid points still convert correctly
+    np.testing.assert_allclose(spec.transmittance[1:], [0.5, 1.0], atol=1e-9)
+
+
 def test_trim_restricts_range():
     wn = np.array([4000.0, 2000.0, 300.0])
     spec = Spectrum(wn, np.array([1.0, 2.0, 3.0]))
