@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from . import analysis, constants, io, preprocessing, viz
+from . import analysis, constants, io, preprocessing, report, viz
 from .analysis import (
     band_integral,
     band_ratio,
@@ -19,6 +19,7 @@ from .preprocessing import (
     smooth,
     smooth_spectrum,
 )
+from .report import figure_to_png, generate_pdf
 
 __version__ = "0.1.0"
 
@@ -28,6 +29,7 @@ __all__ = [
     "viz",
     "io",
     "constants",
+    "report",
     "Spectrum",
     "read_spectrum",
     "parse_text",
@@ -43,4 +45,6 @@ __all__ = [
     "band_integral",
     "band_ratio",
     "identify_sample",
+    "figure_to_png",
+    "generate_pdf",
 ]

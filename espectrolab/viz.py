@@ -150,3 +150,48 @@ def comparison_figure(spectra: dict[str, Spectrum],
         margin=dict(l=70, r=30, t=80, b=60),
     )
     return fig
+
+
+def spectrum_figure_mpl(spec: Spectrum, peaks: object | None = None,
+                        title: str = "Espectro FTIR", show_absorbance: bool = True,
+                        dark: bool = False, figsize: tuple[float, float] = (10, 5)):
+    """Matplotlib rendition of a spectrum (for PNG/PDF export).
+
+    Mirrors ``spectrum_figure`` but uses matplotlib so it renders without a
+    headless browser. Returns a ``matplotlib.figure.Figure``.
+    """
+    try:
+        import matplotlib
+        import matplotlib.pyplot as plt
+    except ImportError as exc:  # pragma: no cover
+        raise ImportError(
+            "matplotlib is required for PNG/PDF export. Install with "
+            "`uv sync --extra viz` or `pip install matplotlib`."
+        ) from exc
+    if dark:
+        matplotlib.style.use("dark_background")
+    col = "Absorbancia" if show_absorbance else "Transmitancia"
+    order = np.argsort(spec.wavenumber)[::-1]
+    x = spec.wavenumber[order]
+    y = spec.absorbance[order] if show_absorbance else spec.transmittance[order]
+    fig, ax = plt.subplots(figsize=figsize)
+    ax.plot(x, y, color="#1f77b4", linewidth=1.2)
+    ax.set_xlabel("Número de Onda (cm⁻¹)")
+    ax.set_ylabel("Absorbância (u.a.)" if show_absorbance else "Transmitância")
+    ax.set_title(f"Espectro FTIR — {title}")
+    ax.set_xlim(WN_MAX, WN_MIN)
+    ax.grid(True, alpha=0.25)
+    if peaks is not None and not getattr(peaks, "empty", True):
+        pk = peaks.sort_values("Wavenumber", ascending=False)
+        ycol = "Absorbancia" if "Absorbancia" in pk.columns else col
+        ax.scatter(pk["Wavenumber"].values,
+                   pk[ycol].values if ycol in pk else pk["Absorbancia"].values,
+                   color="red", s=20, zorder=5)
+        top = pk.nlargest(8, "Prominence") if "Prominence" in pk.columns else pk.head(8)
+        for _, r in top.iterrows():
+            ax.annotate(f"{r['Wavenumber']:.0f}",
+                        (r["Wavenumber"], r[ycol] if ycol in pk else r["Absorbancia"]),
+                        textcoords="offset points", xytext=(0, 4), fontsize=8,
+                        color="red", ha="center")
+    fig.tight_layout()
+    return fig

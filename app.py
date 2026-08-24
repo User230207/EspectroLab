@@ -90,10 +90,8 @@ with aba1:
             s = el.smooth_spectrum(s, window=w_sg)
         peaks = el.detect_peaks(s, prominence_min=prom, distance_min=dist)
 
-        st.plotly_chart(
-            el.viz.spectrum_figure(s, peaks=peaks, title=nome, dark=tema_escuro),
-            use_container_width=True, theme="dark" if tema_escuro else "streamlit",
-        )
+        fig = el.viz.spectrum_figure(s, peaks=peaks, title=nome, dark=tema_escuro)
+        st.plotly_chart(fig, use_container_width=True)
         st.subheader("📋 Picos Detectados")
         if peaks.empty:
             st.info("Nenhum pico detectado. Reduza a Proeminência Mínima.")
@@ -102,11 +100,64 @@ with aba1:
 
         # Exports
         st.subheader("💾 Exportações")
-        st.download_button(
-            "⬇️ Dados (CSV)",
-            data=s.df.to_csv(index=False).encode("utf-8"),
-            file_name=f"{nome}_dados.csv", mime="text/csv",
+        col_csv, col_png = st.columns(2)
+        with col_csv:
+            st.download_button(
+                "⬇️ Dados (CSV)",
+                data=s.df.to_csv(index=False).encode("utf-8"),
+                file_name=f"{nome}_dados.csv", mime="text/csv",
+            )
+        with col_png:
+            try:
+                import io as _io
+                mpl_fig = el.viz.spectrum_figure_mpl(
+                    s, peaks=peaks, title=nome, dark=tema_escuro)
+                png_bytes = _io.BytesIO()
+                mpl_fig.savefig(png_bytes, format="png", dpi=150, bbox_inches="tight")
+                import matplotlib.pyplot as plt
+                plt.close(mpl_fig)
+                st.download_button(
+                    "⬇️ Figura (PNG)",
+                    data=png_bytes.getvalue(), file_name=f"{nome}_espectro.png",
+                    mime="image/png",
+                )
+            except Exception as e:  # noqa: BLE001
+                st.warning(f"PNG indisponível (instale matplotlib): {e}")
+
+        # Report customization
+        st.subheader("📄 Relatório PDF")
+        logo_file = st.file_uploader(
+            "Logotipo (opcional, PNG/JPG)", type=["png", "jpg", "jpeg"],
+            key="logo",
         )
+        descricao = st.text_area(
+            "Descrição personalizada",
+            value="Análise FTIR gerada pelo EspectroLab.",
+            height=100, key="desc",
+        )
+        if st.button("📝 Gerar Relatório PDF"):
+            try:
+                import tempfile
+                from pathlib import Path as _Path
+                tmp = tempfile.mkdtemp()
+                logo_path = None
+                if logo_file is not None:
+                    logo_path = _Path(tmp) / "logo.png"
+                    logo_path.write_bytes(logo_file.getbuffer())
+                pdf_path = _Path(tmp) / f"{nome}_relatorio.pdf"
+                el.generate_pdf(
+                    pdf_path, spec=s, peaks=peaks, title=nome,
+                    description=descricao, logo_path=logo_path, dark=tema_escuro,
+                )
+                st.download_button(
+                    "⬇️ Baixar Relatório PDF",
+                    data=pdf_path.read_bytes(), file_name=f"{nome}_relatorio.pdf",
+                    mime="application/pdf",
+                )
+                st.success("Relatório PDF gerado.")
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Falha ao gerar PDF: {e}")
+
         # Save processed spectrum to results/ for reproducibility
         try:
             import pathlib
