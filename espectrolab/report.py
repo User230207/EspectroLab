@@ -85,14 +85,23 @@ def generate_pdf(
     fig=None,
     dark: bool = False,
     result: AnalysisResult | None = None,
+    metadata: dict | None = None,
 ) -> Path:
-    """Build a one-page PDF report for an FTIR analysis.
+    """Build a one-page (or auto-growing) PDF *report* for an analysis.
 
-    Layout:
-        [optional logo]   Title
-        Description (free text)
-        Spectrum image (PNG, rendered from ``spec`` via matplotlib)
-        Detected bands table (wavenumber, absorbance, assignment)
+    The layout follows a real analysis-report (laudo) structure:
+
+        [logo]  Lab name / report title
+        Identificação da amostra (name, equipment, operator, protocol, date)
+        Condições do ensaio (method + technique-specific parameters)
+        Gráfico da análise (rendered from ``spec``)
+        Resultados (detected events / bands table)
+        Observações e validação (inference disclaimer)
+        Rodapé
+
+    The figure rendering and the results table reuse the existing
+    technique-aware code, so FTIR/Raman/DRX/TGA all keep their current
+    quality — only the surrounding structure becomes report-like.
 
     Parameters
     ----------
@@ -101,7 +110,7 @@ def generate_pdf(
     spec : Spectrum
         The (preprocessed) spectrum analysed.
     peaks : pd.DataFrame
-        Output of ``espectrolab.analysis.detect_peaks``.
+        Output of ``detect_peaks`` (or TGA onsets).
     title : str
         Report title.
     description : str
@@ -110,20 +119,26 @@ def generate_pdf(
         Optional logo image (PNG/JPG) placed at the top.
     fig : matplotlib Figure | None
         Pre-built spectrum (or comparison) figure. If omitted, one is
-        rendered from ``spec``. When a figure is supplied, ``spec`` and
-        ``peaks`` may be None (e.g. a comparison-only report).
+        rendered from ``spec``.
     dark : bool
         Use a dark background for the rendered spectrum image.
     result : AnalysisResult | None
-        Structured analysis result. When provided, its fields override the
-        positional ``spec``/``peaks``/``title``/``description`` and add
-        method/parameters/derived/warnings sections to the report.
+        Structured analysis result (overrides spec/peaks/title/description
+        and adds method/parameters/derived/warnings).
+    metadata : dict | None
+        Report (laudo) metadata. Recognised keys (all optional):
+        ``lab_name``, ``lab_address``, ``protocol``, ``sample_id``,
+        ``sample_origin``, ``equipment``, ``operator``, ``date``,
+        ``atmosphere`` (TGA), ``heating_rate`` (TGA, e.g. "10 K/min"),
+        ``observations``. Missing keys are simply omitted.
     """
     if result is not None:
         spec = result.spec if result.spec is not None else spec
         peaks = result.peaks if result.peaks is not None else peaks
         title = result.title or title
         description = result.description or description
+    from .techniques import get_backend
+
     (colors, A4, getSampleStyleSheet, ParagraphStyle, cm, SimpleDocTemplate,
      Paragraph, Spacer, Table, TableStyle, Image, TA_LEFT) = _require_reportlab()
 
@@ -143,86 +158,129 @@ def generate_pdf(
     png_path = path.with_suffix(".png")
     figure_to_png(fig, png_path)
 
+    md = metadata or {}
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(name="Small", parent=styles["Normal"], fontSize=8,
                               leading=10, alignment=TA_LEFT))
     styles.add(ParagraphStyle(name="Header", parent=styles["Title"], fontSize=16))
+    styles.add(ParagraphStyle(name="Sub", parent=styles["Normal"], fontSize=9,
+                              leading=11, textColor=colors.HexColor("#444444")))
+    styles.add(ParagraphStyle(name="Field", parent=styles["Normal"], fontSize=8.5,
+                              leading=11))
     story = []
 
+    # ── Cabeçalho (logo + nome do lab + título) ──────────────────────────
     if logo_path is not None and Path(logo_path).exists():
         from reportlab.lib.utils import ImageReader
 
         raw = ImageReader(str(logo_path))
         iw, ih = raw.getSize()
-        max_w, max_h = 3.0 * cm, 1.4 * cm  # compact header logo
+        max_w, max_h = 3.0 * cm, 1.4 * cm
         scale = min(max_w / iw, max_h / ih)
         logo = Image(str(logo_path))
         logo.drawWidth = iw * scale
         logo.drawHeight = ih * scale
         logo.hAlign = "LEFT"
-        story.append(logo)
-        story.append(Spacer(1, 0.15 * cm))
+        header_tbl = Table(
+            [[logo, Paragraph(f"<b>{md.get('lab_name', 'EspectroLab')}</b><br/>"
+                              f"<font size=7>{md.get('lab_address', '')}</font>",
+                              styles["Sub"])]],
+            colWidths=[3.2 * cm, 11.8 * cm])
+        header_tbl.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LINEBELOW", (0, 0), (-1, -1), 1, colors.HexColor("#1f77b4")),
+        ]))
+        story.append(header_tbl)
+        story.append(Spacer(1, 0.2 * cm))
+
     story.append(Paragraph(title, styles["Header"]))
-    story.append(Spacer(1, 0.3 * cm))
+    story.append(Spacer(1, 0.15 * cm))
 
+    # ── Identificação da amostra ─────────────────────────────────────────
+    id_fields = [
+        ("Amostra", md.get("sample_id") or title),
+        ("Origem", md.get("sample_origin", "—")),
+        ("Equipamento", md.get("equipment", "—")),
+        ("Operador", md.get("operator", "—")),
+        ("Protocolo", md.get("protocol", "—")),
+        ("Data", md.get("date", "—")),
+    ]
+    id_rows = [[Paragraph(f"<b>{k}</b>", styles["Field"]),
+                Paragraph(str(v), styles["Field"])] for k, v in id_fields]
+    id_tbl = Table(id_rows, colWidths=[3.5 * cm, 13.5 * cm])
+    id_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f0f4f8")),
+        ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cccccc")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+    ]))
+    story.append(Paragraph("Identificação", styles["Heading3"]))
+    story.append(id_tbl)
+    story.append(Spacer(1, 0.2 * cm))
+
+    # ── Condições do ensaio ──────────────────────────────────────────────
+    if spec is not None:
+        be = get_backend(spec.technique)
+        cond = [("Técnica", be.name)]
+        if md.get("atmosphere"):
+            cond.append(("Atmosfera", md["atmosphere"]))
+        if md.get("heating_rate"):
+            cond.append(("Aquecimento", md["heating_rate"]))
+        cond.append(("Faixa de " + be.x_label, f"{be.x_min:g}–{be.x_max:g}"))
+        cond_rows = [[Paragraph(f"<b>{k}</b>", styles["Field"]),
+                      Paragraph(str(v), styles["Field"])] for k, v in cond]
+        cond_tbl = Table(cond_rows, colWidths=[3.5 * cm, 13.5 * cm])
+        cond_tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f0f4f8")),
+            ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cccccc")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ]))
+        story.append(Paragraph("Condições do ensaio", styles["Heading3"]))
+        story.append(cond_tbl)
+        story.append(Spacer(1, 0.2 * cm))
+
+    # ── Descrição / parecer livre ─────────────────────────────────────────
     if description:
+        story.append(Paragraph("Descrição", styles["Heading3"]))
         story.append(Paragraph(description.replace("\n", "<br/>"), styles["Small"]))
-        story.append(Spacer(1, 0.3 * cm))
+        story.append(Spacer(1, 0.2 * cm))
 
+    # ── Gráfico ─────────────────────────────────────────────────────────
     if png_path.exists():
         from reportlab.lib.utils import ImageReader
+
         ir = ImageReader(str(png_path))
-        iw, ih = ir.getSize()  # pixels
-        max_w = 17 * cm  # leave a small margin inside the 2cm page margins
+        iw, ih = ir.getSize()
+        max_w = 17 * cm
         scale = max_w / iw
         img = Image(str(png_path), width=max_w, height=ih * scale)
         img.hAlign = "CENTER"
         story.append(img)
-        story.append(Spacer(1, 0.3 * cm))
+        story.append(Spacer(1, 0.2 * cm))
 
-    if peaks is not None and not getattr(peaks, "empty", True):
-        if spec is not None and spec.technique == "tga":
-            header = ["T (°C)", "Perda de Massa (%)", "Pico DTG (°C)"]
-            rows = [header]
-            for _, r in peaks.iterrows():
-                rows.append([
-                    f"{r['Temperatura']:.1f}",
-                    f"{r['Perda_Massa']:.2f}",
-                    f"{r['Temperatura_Pico_DTG']:.1f}",
-                ])
-            tbl = Table(rows, colWidths=[4 * cm, 4 * cm, 4 * cm])
-            tbl.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f77b4")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("FONTSIZE", (0, 0), (-1, -1), 8),
-                ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f0f4f8")]),
-            ]))
-            story.append(Paragraph("Eventos térmicos (onsets)", styles["Heading3"]))
-            story.append(tbl)
-        else:
-            header = ["ν (cm⁻¹)", "Absorbância", "Atribuição provável"]
-            rows = [header]
-            for _, r in peaks.iterrows():
-                rows.append([
-                    f"{r['Wavenumber']:.0f}",
-                    f"{r['Absorbancia']:.4f}",
-                    str(r.get("Ligacao", "")),
-                ])
-            tbl = Table(rows, colWidths=[3 * cm, 3 * cm, 9 * cm])
-            tbl.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f77b4")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("FONTSIZE", (0, 0), (-1, -1), 8),
-                ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f0f4f8")]),
-            ]))
-            story.append(Paragraph("Bandas prováveis", styles["Heading3"]))
-            story.append(tbl)
-    else:
-        story.append(Paragraph("Nenhuma banda detectada.", styles["Small"]))
+    # ── Resultados (tabela técnica reutilizada) ─────────────────────────
+    story.append(_results_block(peaks, spec, styles, colors))
+    story.append(Spacer(1, 0.2 * cm))
+
+    # ── Observações e validação ──────────────────────────────────────────
+    if md.get("observations"):
+        story.append(Paragraph("Observações", styles["Heading3"]))
+        story.append(Paragraph(md["observations"].replace("\n", "<br/>"),
+                               styles["Small"]))
+        story.append(Spacer(1, 0.15 * cm))
+    story.append(Paragraph(
+        "Validação: os eventos/atribuições acima são inferência algorítmica "
+        "a partir da forma da curva e dos critérios de detecção; não constituem "
+        "verdade experimental. Confirmar com especialista.", styles["Small"]))
+
+    # ── Rodapé ────────────────────────────────────────────────────────────
+    story.append(Spacer(1, 0.3 * cm))
+    story.append(Paragraph(
+        f"Gerado por EspectroLab · {md.get('lab_name', 'EspectroLab')} · "
+        f"{md.get('date', '')}", styles["Sub"]))
 
     doc = SimpleDocTemplate(
         str(path), pagesize=A4,
@@ -231,3 +289,51 @@ def generate_pdf(
     )
     doc.build(story)
     return path
+
+
+def _results_block(peaks, spec, styles, colors):
+    """Reused results table (TGA onsets or spectral bands)."""
+    from reportlab.lib.units import cm
+    from reportlab.platypus import KeepTogether, Paragraph, Table, TableStyle
+
+    if peaks is None or getattr(peaks, "empty", True):
+        return Paragraph("Nenhuma banda/evento detectado.", styles["Small"])
+    if spec is not None and spec.technique == "tga":
+        header = ["T (°C)", "Perda de Massa (%)", "Pico DTG (°C)"]
+        rows = [header]
+        for _, r in peaks.iterrows():
+            rows.append([
+                f"{r['Temperatura']:.1f}",
+                f"{r['Perda_Massa']:.2f}",
+                f"{r['Temperatura_Pico_DTG']:.1f}",
+            ])
+        tbl = Table(rows, colWidths=[4 * cm, 4 * cm, 4 * cm])
+        tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f77b4")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTSIZE", (0, 0), (-1, -1), 8),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f0f4f8")]),
+        ]))
+        story = [Paragraph("Eventos térmicos (onsets)", styles["Heading3"]), tbl]
+    else:
+        header = ["ν (cm⁻¹)", "Absorbância", "Atribuição provável"]
+        rows = [header]
+        for _, r in peaks.iterrows():
+            rows.append([
+                f"{r['Wavenumber']:.0f}",
+                f"{r['Absorbancia']:.4f}",
+                str(r.get("Ligacao", "")),
+            ])
+        tbl = Table(rows, colWidths=[3 * cm, 3 * cm, 9 * cm])
+        tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f77b4")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTSIZE", (0, 0), (-1, -1), 8),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f0f4f8")]),
+        ]))
+        story = [Paragraph("Bandas prováveis", styles["Heading3"]), tbl]
+    return KeepTogether(story)

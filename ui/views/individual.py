@@ -111,16 +111,61 @@ def render(be, nome: str, tema_escuro: bool, cfg: dict) -> None:
                     s, peaks=markers, title=nome, dark=False, backend=be)
             export_png_button(mpl_fig, f"{nome}_espectro.png")
 
-        st.subheader("📄 Relatório PDF")
+        st.subheader("📄 Relatório (Laudo)")
+        with st.expander("📋 Dados do laudo (metadados)", expanded=False):
+            c1, c2 = st.columns(2)
+            with c1:
+                lab_name = st.text_input("Laboratório", value="EspectroLab",
+                                         key="lab_name")
+                lab_address = st.text_input("Endereço do lab", value="",
+                                            key="lab_address")
+                sample_id = st.text_input("Identificação da amostra", value=nome,
+                                          key="sample_id")
+                sample_origin = st.text_input("Origem da amostra", value="",
+                                              key="sample_origin")
+            with c2:
+                equipment = st.text_input("Equipamento", value="", key="equipment")
+                operator = st.text_input("Operador", value="", key="operator")
+                protocol = st.text_input("Protocolo", value="", key="protocol")
+                data_hoje = __import__("datetime").date.today().isoformat()
+                report_date = st.text_input("Data", value=data_hoje, key="report_date")
+            if be.key == "tga":
+                c3, c4 = st.columns(2)
+                with c3:
+                    atmosphere = st.text_input("Atmosfera (ex.: N₂, ar)",
+                                               value="", key="atmosphere")
+                with c4:
+                    heating_rate = st.text_input("Aquecimento (ex.: 10 K/min)",
+                                                 value="", key="heating_rate")
+            else:
+                atmosphere, heating_rate = "", ""
+            observations = st.text_area("Observações", value="", height=80,
+                                        key="observations")
+
         logo_file = st.file_uploader(
             "Logotipo (opcional, PNG/JPG)", type=["png", "jpg", "jpeg"], key="logo")
         descricao = st.text_area(
             "Descrição personalizada",
             value=f"Análise {be.name} gerada pelo EspectroLab.",
             height=100, key="desc")
+
+        metadata = {
+            "lab_name": lab_name,
+            "lab_address": lab_address,
+            "sample_id": sample_id,
+            "sample_origin": sample_origin,
+            "equipment": equipment,
+            "operator": operator,
+            "protocol": protocol,
+            "date": report_date,
+            "atmosphere": atmosphere,
+            "heating_rate": heating_rate,
+            "observations": observations,
+        }
         export_pdf_button(
             spec=s, peaks=markers, title=nome, description=descricao,
-            file_name=f"{nome}_relatorio.pdf", logo_file=logo_file)
+            file_name=f"{nome}_relatorio.pdf", logo_file=logo_file,
+            metadata=metadata)
 
         try:
             import pathlib
