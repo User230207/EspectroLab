@@ -20,7 +20,14 @@ from espectrolab.io import Spectrum
 logging.getLogger("espectrolab").setLevel(logging.INFO)
 
 # Streamlit page themes (applied to the whole UI, not just the plot).
-_THEME_LIGHT = st.themes.to_config("light")
+_THEME_LIGHT = {
+    "base": "light",
+    "primaryColor": "#1f77b4",
+    "backgroundColor": "#ffffff",
+    "secondaryBackgroundColor": "#f0f2f6",
+    "textColor": "#0e1117",
+    "font": "sans serif",
+}
 _THEME_DARK = {
     "base": "dark",
     "primaryColor": "#1f77b4",
