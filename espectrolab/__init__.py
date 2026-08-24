@@ -1,0 +1,46 @@
+"""EspectroLab: a reproducible FTIR spectroscopy toolkit."""
+
+from __future__ import annotations
+
+from . import analysis, constants, io, preprocessing, viz
+from .analysis import (
+    band_integral,
+    band_ratio,
+    detect_peaks,
+    get_assignment,
+    identify_sample,
+)
+from .io import Spectrum, parse_csv_xlsx, parse_text, read_spectrum
+from .preprocessing import (
+    atr_correct,
+    baseline_als,
+    correct_baseline,
+    penetration_depth,
+    smooth,
+    smooth_spectrum,
+)
+
+__version__ = "0.1.0"
+
+__all__ = [
+    "analysis",
+    "preprocessing",
+    "viz",
+    "io",
+    "constants",
+    "Spectrum",
+    "read_spectrum",
+    "parse_text",
+    "parse_csv_xlsx",
+    "baseline_als",
+    "correct_baseline",
+    "smooth",
+    "smooth_spectrum",
+    "atr_correct",
+    "penetration_depth",
+    "detect_peaks",
+    "get_assignment",
+    "band_integral",
+    "band_ratio",
+    "identify_sample",
+]

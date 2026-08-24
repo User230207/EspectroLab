@@ -1,0 +1,54 @@
+[project]
+name = "espectrolab"
+version = "0.1.0"
+description = "Reproducible FTIR spectroscopy toolkit: parsing, preprocessing (baseline, smoothing, ATR correction), peak analysis, and publication-ready plotting."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Giovanni Frezatto" }]
+keywords = ["ftir", "spectroscopy", "baseline-correction", "atr", "chemometrics"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Programming Language :: Python :: 3",
+]
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "scipy>=1.10",
+]
+
+[project.optional-dependencies]
+# Visualization and the interactive app. These pull in heavier deps
+# (plotly, streamlit, matplotlib, reportlab, openpyxl) that may not ship
+# wheels for every Python version. The core scientific library and its
+# tests run without them.
+viz = ["matplotlib>=3.6", "plotly>=5.0"]
+app = ["streamlit>=1.30", "plotly>=5.0", "matplotlib>=3.6", "reportlab>=4.0", "openpyxl>=3.1"]
+dev = ["pytest>=7.0", "ruff>=0.4"]
+
+[project.scripts]
+espectrolab = "espectrolab.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["espectrolab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["espectrolab"]
