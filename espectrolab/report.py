@@ -15,7 +15,7 @@ from pathlib import Path
 import pandas as pd
 
 from .io import Spectrum
-from .viz import spectrum_figure_mpl
+from .viz import signal_figure_mpl
 
 
 @dataclass
@@ -131,7 +131,12 @@ def generate_pdf(
     if fig is None:
         if spec is None:
             raise ValueError("Either `fig` or `spec` must be provided.")
-        fig = spectrum_figure_mpl(spec, peaks=peaks, title=title, dark=dark)
+        # Use the technique-aware renderer so non-FTIR spectra (Raman/DRX/TGA)
+        # are plotted on their native signal + axis labels, not as FTIR.
+        from .techniques import get_backend
+
+        be = get_backend(spec.technique)
+        fig = signal_figure_mpl(spec, peaks=peaks, title=title, dark=dark, backend=be)
     png_path = path.with_suffix(".png")
     figure_to_png(fig, png_path)
 
