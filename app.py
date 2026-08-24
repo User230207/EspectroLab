@@ -19,32 +19,31 @@ from espectrolab.io import Spectrum
 
 logging.getLogger("espectrolab").setLevel(logging.INFO)
 
-# Streamlit page themes (applied to the whole UI, not just the plot).
-_THEME_LIGHT = {
-    "base": "light",
-    "primaryColor": "#1f77b4",
-    "backgroundColor": "#ffffff",
-    "secondaryBackgroundColor": "#f0f2f6",
-    "textColor": "#0e1117",
-    "font": "sans serif",
-}
-_THEME_DARK = {
-    "base": "dark",
-    "primaryColor": "#1f77b4",
-    "backgroundColor": "#0e1117",
-    "secondaryBackgroundColor": "#161b22",
-    "textColor": "#fafafa",
-    "font": "sans serif",
-}
-
 # Read the persisted toggle BEFORE set_page_config (must be first Streamlit call).
 _tema = bool(st.session_state.get("tema_escuro", False))
 st.set_page_config(
     page_title="EspectroLab — FTIR",
     page_icon="📊",
     layout="wide",
-    theme=_THEME_DARK if _tema else _THEME_LIGHT,
 )
+
+# This Streamlit build has no `theme=` arg in set_page_config; apply a dark
+# UI via injected CSS so the toggle works on any version.
+if _tema:
+    st.markdown(
+        """
+        <style>
+        .stApp { background-color: #0e1117; color: #fafafa; }
+        .stSidebar { background-color: #161b22; }
+        .stTextInput > div > div > input,
+        .stTextArea > div > div > textarea,
+        .stSelectbox > div > div > div { background-color: #161b22; color: #fafafa; }
+        .stMarkdown, .stSubheader, .stTitle, label { color: #fafafa !important; }
+        .stDataFrame { background-color: #161b22; }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def _load_uploaded(uploaded) -> Spectrum | None:
