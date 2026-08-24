@@ -36,6 +36,43 @@ logger = logging.getLogger(__name__)
 KNOWN_SCALES = ("percent", "fraction", "absorbance")
 
 
+def _unit_from_label(label: str) -> str:
+    """Extract the unit from a label like 'Raman shift (cm⁻¹)' -> 'cm⁻¹'."""
+    import re as _re
+
+    m = _re.search(r"\(([^()]*)\)\s*$", label)
+    return m.group(1).strip() if m else ""
+
+
+def _qty_from_label(label: str) -> str:
+    """Quantity name: text before the parenthesized unit (lower-cased)."""
+    import re as _re
+
+    m = _re.search(r"\(([^()]*)\)\s*$", label)
+    qty = label[: m.start()].strip() if m else label.strip()
+    return qty.lower()
+
+
+@dataclass
+class Axis:
+    """Physical meaning of the x-axis (independent variable).
+
+    Stored explicitly so the library knows *scientifically* what the data
+    represents (wavenumber vs 2θ vs temperature), not just a label string.
+    """
+
+    quantity: str = "wavenumber"
+    unit: str = "cm⁻¹"
+
+
+@dataclass
+class Signal:
+    """Physical meaning of the y-axis / measured signal."""
+
+    quantity: str = "absorbance"
+    unit: str = "AU"
+
+
 @dataclass
 class Spectrum:
     """Internal, analysis-ready representation of a single spectrum.
@@ -44,6 +81,11 @@ class Spectrum:
     ``transmittance`` / ``absorbance`` properties apply the physical
     transform. For other techniques (Raman, DRX, TGA) the intensity column
     is the measured signal directly and ``signal`` returns it as-is.
+
+    The ``axis`` and ``signal_meta`` fields make the physical meaning
+    explicit (see :class:`Axis` / :class:`Signal`); they are populated from
+    the technique's backend when not supplied, so existing call sites keep
+    working unchanged.
     """
 
     wavenumber: np.ndarray
@@ -51,6 +93,8 @@ class Spectrum:
     scale: str = "absorbance"
     technique: str = "ftir"
     metadata: dict = field(default_factory=dict)
+    axis: Axis = field(default_factory=Axis)
+    signal_meta: Signal = field(default_factory=Signal)
 
     def __post_init__(self) -> None:
         self.wavenumber = np.asarray(self.wavenumber, dtype=float)
@@ -63,6 +107,14 @@ class Spectrum:
             raise ValueError(
                 f"scale must be one of {KNOWN_SCALES}, got {self.scale!r}"
             )
+        # Populate physical meaning from the technique backend when the
+        # caller relied on defaults. FTIR defaults already match.
+        if self.technique != "ftir" and self.axis.quantity == "wavenumber":
+            from .techniques import get_backend
+
+            be = get_backend(self.technique)
+            self.axis = Axis(quantity=_qty_from_label(be.x_label), unit=_unit_from_label(be.x_label))
+            self.signal_meta = Signal(quantity=_qty_from_label(be.y_label), unit=_unit_from_label(be.y_label))
 
     @property
     def signal(self) -> np.ndarray:
@@ -121,6 +173,8 @@ class Spectrum:
             scale=self.scale,
             technique=self.technique,
             metadata=dict(self.metadata),
+            axis=self.axis,
+            signal_meta=self.signal_meta,
         )
 
 
