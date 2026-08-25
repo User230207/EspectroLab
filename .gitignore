@@ -35,3 +35,7 @@ data/processed/*
 .idea/
 .DS_Store
 *.swp
+
+# Artefactos acidentais
+v
+*.gz
